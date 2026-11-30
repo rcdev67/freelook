@@ -105,6 +105,7 @@ const store = new Map<string, unknown>();
 
 export const demoBackend: Backend = {
   setLanguage: () => Promise.resolve(),
+  openLog: () => Promise.reject(new Error(t('Ein Protokoll gibt es nur in der installierten App.'))),
   accounts: () => wait([DEMO_ACCOUNT]),
   discover: (email) =>
     wait({ domain: email.split('@')[1] || '', jmapUrl: null, imap: null, smtp: null, usernames: [email], provider: null, source: 'none' as const, hint: null }),

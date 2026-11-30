@@ -156,8 +156,21 @@ export function App() {
   }, []);
 
   // ---- Konten und Ordner --------------------------------------------------
+  /** Stand des Posteingangs je Konto beim letzten Abruf, um neue Post zu erkennen. */
+  const inboxSeen = useRef(new Map<string, { total: number; unread: number }>());
+
   const refreshFolders = useCallback(async (accountId: string) => {
     const list = await backend.folders(accountId);
+    const inbox = list.find((f) => f.role === 'inbox');
+    if (inbox) {
+      const before = inboxSeen.current.get(accountId);
+      // Nur wenn Nachrichten dazugekommen sind; „als ungelesen markieren“ ändert die Gesamtzahl nicht.
+      if (before && inbox.total > before.total && inbox.unread > before.unread && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const count = inbox.unread - before.unread;
+        new Notification('FreeLook', { body: count === 1 ? t('Eine neue Nachricht im Posteingang') : t('{count} neue Nachrichten im Posteingang', { count }) });
+      }
+      inboxSeen.current.set(accountId, { total: inbox.total, unread: inbox.unread });
+    }
     setFolders((prev) => ({ ...prev, [accountId]: list }));
     return list;
   }, []);
@@ -617,6 +630,7 @@ export function App() {
       label: t('Hilfe'),
       buttons: [
         { id: 'shortcuts', label: t('Tasten-\nkombinationen'), icon: 'list', large: true, onClick: () => setDialog({ kind: 'shortcuts' }) },
+        { id: 'log', label: t('Protokoll\nanzeigen'), icon: 'file', large: true, title: t('Zeigt die Protokolldatei mit den Fehlermeldungen; sie enthält keine Kennwörter und keine Nachrichten.'), onClick: () => backend.openLog().catch(fail) },
         { id: 'about', label: t('Über\nFreeLook'), icon: 'info', large: true, onClick: () => setBackstage(true) },
       ],
     }];

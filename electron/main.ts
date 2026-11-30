@@ -22,6 +22,22 @@ const sessionPasswords = new Map<string, string>();
 
 const file = (name: string) => path.join(app.getPath('userData'), name);
 
+/**
+ * Protokoll für die Testphase: jeder gescheiterte Aufruf mit Zeit und Meldung.
+ * Kennwörter und Inhalte von Nachrichten stehen nie darin.
+ */
+function log(line: string): void {
+  try {
+    const target = file('freelook.log');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    // Das Protokoll soll nicht unbegrenzt wachsen; ab einem Megabyte beginnt es neu.
+    if (fs.existsSync(target) && fs.statSync(target).size > 1_000_000) fs.renameSync(target, target + '.alt');
+    fs.appendFileSync(target, `${new Date().toISOString()} ${line.replace(/\s+/g, ' ')}\n`, 'utf8');
+  } catch {
+    /* Ein Protokoll, das sich nicht schreiben lässt, darf die App nicht aufhalten. */
+  }
+}
+
 function readJson<T>(name: string, fallback: T): T {
   try {
     return JSON.parse(fs.readFileSync(file(name), 'utf8')) as T;
@@ -222,6 +238,13 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
 
   uploadAttachment: async (accountId: string, name: string, type: string, data: ArrayBuffer) => client(accountId).upload(name, type, data),
 
+  /** Zeigt die Protokolldatei im Dateimanager, damit sie sich für eine Fehlermeldung mitschicken lässt. */
+  async openLog() {
+    const target = file('freelook.log');
+    if (!fs.existsSync(target)) log('Protokoll angelegt');
+    shell.showItemInFolder(target);
+  },
+
   async storeGet(key: string) {
     return readJson<Record<string, unknown>>('daten.json', {})[key] ?? null;
   },
@@ -268,11 +291,10 @@ function createWindow(): void {
     }
   });
 
-  if (!app.isPackaged) {
-    win.webContents.on('before-input-event', (_event, input) => {
-      if (input.type === 'keyDown' && input.key === 'F12') win?.webContents.toggleDevTools();
-    });
-  }
+  // F12 öffnet die Entwicklerwerkzeuge, auch im installierten Programm: In der Testphase hilft das bei der Fehlersuche.
+  win.webContents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') win?.webContents.toggleDevTools();
+  });
 
   const devUrl = process.env.FREELOOK_DEV_URL;
   if (devUrl) void win.loadURL(devUrl);
@@ -283,7 +305,12 @@ function createWindow(): void {
 ipcMain.handle('freelook:call', async (event, method: string, args: unknown[]) => {
   if (event.sender !== win?.webContents) throw new Error(t('Unbekannter Absender.'));
   if (!Object.prototype.hasOwnProperty.call(api, method)) throw new Error(`Unbekannter Aufruf: ${method}`);
-  return api[method](...(Array.isArray(args) ? args : []));
+  try {
+    return await api[method](...(Array.isArray(args) ? args : []));
+  } catch (err) {
+    log(`${method}: ${(err as Error)?.message || err}`);
+    throw err;
+  }
 });
 
 if (!app.requestSingleInstanceLock()) {
@@ -295,7 +322,10 @@ if (!app.requestSingleInstanceLock()) {
       win.focus();
     }
   });
+  // Ohne diese Kennung zeigt Windows keine Benachrichtigungen an.
+  app.setAppUserModelId('org.freelook.app');
   void app.whenReady().then(() => {
+    log(`FreeLook ${app.getVersion()} gestartet (${process.platform}, Electron ${process.versions.electron})`);
     Menu.setApplicationMenu(null);
     createWindow();
     app.on('activate', () => {

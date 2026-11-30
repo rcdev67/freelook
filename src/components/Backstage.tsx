@@ -169,7 +169,7 @@ export function Backstage(props: {
             <p className="backstage-text">{t('FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein europäisches Projekt aus Deutschland. Beiträge und Anregungen sind von überall willkommen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.')}</p>
-            <p className="backstage-text">{t('Version 0.2.0')}</p>
+            <p className="backstage-text">{t('Version 0.3.0')}</p>
           </>
         )}
       </div>

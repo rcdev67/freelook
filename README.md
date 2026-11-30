@@ -18,7 +18,7 @@ Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.2.0)
+## Stand (Version 0.3.0)
 
 **Vorhanden:**
 
@@ -43,6 +43,9 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - Bedienung wie im klassischen Outlook: Menüband mit Reitern, Kontextmenüs,
   Mehrfachauswahl mit Strg und Umschalt, die gewohnten Tastenkombinationen
   (Hilfe → Tastenkombinationen).
+- **Für den Alltag:** Installer für Windows, Benachrichtigung bei neuer Post,
+  und ein Protokoll der Fehlermeldungen (Hilfe → Protokoll anzeigen), das
+  weder Kennwörter noch Nachrichten enthält.
 - Kalender (Tag, Arbeitswoche, Woche, Monat), Personen und Aufgaben – bisher
   **nur lokal auf diesem Rechner** gespeichert.
 - Oberfläche auf Deutsch und Englisch, umschaltbar unter Datei → Allgemein.
@@ -52,7 +55,7 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
 - Die **IMAP/SMTP-Anbindung** läuft mit `npm run test:imap` gegen einen
   IMAP- und einen SMTP-Server im eigenen Prozess (Hoodiecrow, smtp-server) und
-  besteht dort alle Schritte, auch in der gebauten App. Gegen das Postfach
+  besteht dort alle Schritte, auch im gepackten Programm. Gegen das Postfach
   eines echten Anbieters lief sie noch nicht.
 - Die **automatische Erkennung** ist an Gmail, GMX, Posteo, mailbox.org,
   T-Online, Outlook.com und Stalwart ausprobiert und findet dort die richtigen
@@ -70,8 +73,29 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 3. Anmeldung über OAuth (Microsoft, Google)
 4. Unterhaltungsansicht, Kategorien, Regeln, Abwesenheitsnotiz, Drucken
 5. Besprechungsanfragen, Offline-Speicher, eigenes Fenster je Nachricht
-6. Installer für Windows, Pakete für Linux und macOS
+6. Pakete für Linux und macOS, signierter Installer, Updates aus der App
 7. Weitere Sprachen
+
+## Installieren
+
+Unter Windows: `FreeLook_Setup_<Version>.exe` ausführen. Der Installer richtet
+FreeLook für den angemeldeten Benutzer ein und braucht keine
+Administratorrechte. Er ist nicht signiert; Windows zeigt deshalb beim Start
+eine Warnung („Der Computer wurde durch Windows geschützt“), die sich über
+„Weitere Informationen“ → „Trotzdem ausführen“ bestätigen lässt.
+
+Konten und Einstellungen liegen unter `%APPDATA%\FreeLook` und bleiben bei
+einem Update erhalten. Dort liegt auch das Protokoll `freelook.log`.
+
+Den Installer baut man selbst mit:
+
+```
+npm install
+npm run package
+```
+
+Das Ergebnis liegt unter `release/`: der Ordner `FreeLook-win32-x64` mit dem
+lauffähigen Programm und, wenn Inno Setup 6 installiert ist, der Installer.
 
 ## Bauen und starten
 
@@ -125,6 +149,9 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `src/style.css` | Das gesamte Aussehen, hell und dunkel |
 | `src/i18n/` | Sprachen: `en.ts` ist die englische Tabelle, `index.ts` wählt die Sprache |
 | `tools/check-i18n.mjs` | Prüft, ob jeder Text eine englische Fassung hat |
+| `tools/package.mjs` | Baut Programmordner und Installer (`npm run package`) |
+| `installer/freelook.iss` | Vorlage des Installers (Inno Setup 6) |
+| `tools/make-icon.py` | Erzeugt das Programmsymbol in `build/` |
 | `tools/test-imap.ts` | Prüft die IMAP/SMTP-Anbindung gegen Testserver (`npm run test:imap`) |
 
 Die Oberfläche spricht ausschließlich mit der Schnittstelle `Backend`. Im

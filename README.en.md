@@ -18,7 +18,7 @@ source code; direction, decisions and responsibility lie with people.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.2.0)
+## Status (version 0.3.0)
 
 **Available:**
 
@@ -42,6 +42,9 @@ Outlook is a trademark of Microsoft Corporation.
 - Handling as in classic Outlook: ribbon with tabs, context menus, multiple
   selection with Ctrl and Shift, the familiar keyboard shortcuts
   (Help → Keyboard Shortcuts).
+- **For everyday use:** installer for Windows, a notification for new mail,
+  and a log of error messages (Help → Show Log) that contains neither
+  passwords nor messages.
 - Calendar (day, work week, week, month), people and tasks – so far stored
   **only locally on this computer**.
 - Interface in German and English, switchable under File → General. On first
@@ -51,7 +54,7 @@ Outlook is a trademark of Microsoft Corporation.
 
 - The **IMAP/SMTP connection** runs with `npm run test:imap` against an IMAP
   and an SMTP server in the same process (Hoodiecrow, smtp-server) and passes
-  every step there, in the built app too. It has not yet run against the
+  every step there, in the packaged program too. It has not yet run against the
   mailbox of a real provider.
 - **Automatic discovery** has been tried with Gmail, GMX, Posteo, mailbox.org,
   T-Online, Outlook.com and Stalwart and finds the right servers there.
@@ -69,8 +72,28 @@ Outlook is a trademark of Microsoft Corporation.
 3. Sign-in over OAuth (Microsoft, Google)
 4. Conversation view, categories, rules, out-of-office reply, printing
 5. Meeting requests, offline storage, a separate window per message
-6. Installer for Windows, packages for Linux and macOS
+6. Packages for Linux and macOS, a signed installer, updates from within the app
 7. Further languages
+
+## Install
+
+On Windows: run `FreeLook_Setup_<version>.exe`. The installer sets FreeLook up
+for the signed-in user and needs no administrator rights. It is not signed, so
+Windows shows a warning on start (“Windows protected your PC”), which can be
+confirmed with “More info” → “Run anyway”.
+
+Accounts and settings are stored under `%APPDATA%\FreeLook` and are kept when
+you update. The log `freelook.log` is there too.
+
+To build the installer yourself:
+
+```
+npm install
+npm run package
+```
+
+The result is under `release/`: the folder `FreeLook-win32-x64` with the
+runnable program and, if Inno Setup 6 is installed, the installer.
 
 ## Build and run
 
@@ -124,6 +147,9 @@ npm did not run Electron’s install script. In that case run
 | `src/style.css` | The entire look, light and dark |
 | `src/i18n/` | Languages: `en.ts` is the English table, `index.ts` picks the language |
 | `tools/check-i18n.mjs` | Checks that every text has an English version |
+| `tools/package.mjs` | Builds the program folder and the installer (`npm run package`) |
+| `installer/freelook.iss` | Template of the installer (Inno Setup 6) |
+| `tools/make-icon.py` | Generates the program icon in `build/` |
 | `tools/test-imap.ts` | Tests the IMAP/SMTP connection against test servers (`npm run test:imap`) |
 
 The interface talks only to the `Backend` interface. In the main process JMAP

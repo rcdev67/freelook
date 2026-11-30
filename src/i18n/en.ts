@@ -427,7 +427,6 @@ export const en: Record<string, string> = {
     'Received attachments can be saved one by one or all at once in the reading pane; FreeLook shows pictures and text files as a preview. An attachment is never opened by itself.',
   'FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.':
     'FreeLook is a free mail client that works like classic Outlook. It speaks JMAP and IMAP/SMTP and is built first of all for Stalwart; calendar and contacts over the server will follow.',
-  'Version 0.2.0': 'Version 0.2.0',
   'Die Anlagen sind zusammen größer als {limit} MB. Die meisten Mailserver lehnen so große Nachrichten ab; die Grenze steht unter Datei → Anhänge.':
     'The attachments together are larger than {limit} MB. Most mail servers reject messages that large; the limit is set under File → Attachments.',
   'Sie erwähnen einen Anhang, haben aber keine Datei angefügt. Trotzdem senden?':
@@ -452,4 +451,13 @@ export const en: Record<string, string> = {
   'Der Empfang klappt, aber für den Versand ließ sich kein Server ermitteln. Bitte den Postausgangsserver von Hand eintragen.':
     'Receiving works, but no server for sending could be found. Please enter the outgoing server by hand.',
   'Der Empfang klappt, der Versand aber nicht: {detail}': 'Receiving works, but sending does not: {detail}',
+
+  // ---- Alltagstest (Version 0.3.0) ------------------------------------------
+  'Eine neue Nachricht im Posteingang': 'One new message in the inbox',
+  '{count} neue Nachrichten im Posteingang': '{count} new messages in the inbox',
+  'Protokoll\nanzeigen': 'Show\nLog',
+  'Zeigt die Protokolldatei mit den Fehlermeldungen; sie enthält keine Kennwörter und keine Nachrichten.':
+    'Shows the log file with the error messages; it contains no passwords and no messages.',
+  'Ein Protokoll gibt es nur in der installierten App.': 'A log only exists in the installed app.',
+  'Version 0.3.0': 'Version 0.3.0',
 };

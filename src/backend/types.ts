@@ -170,6 +170,8 @@ export interface Backend {
   /** Fragt nach einem Ordner und legt alle Anlagen dort ab. Liefert die Zahl der gespeicherten Dateien. */
   saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
+  /** Zeigt die Protokolldatei im Dateimanager. */
+  openLog(): Promise<void>;
   storeGet(key: string): Promise<unknown>;
   storeSet(key: string, value: unknown): Promise<void>;
 }
