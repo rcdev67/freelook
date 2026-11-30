@@ -12,6 +12,9 @@ FreeLook ist ein europäisches Projekt aus Deutschland. Es ist offen für
 Beiträge, Anregungen und Hilfe von überall – entwickelt, entschieden und
 verantwortet wird es in Europa.
 
+FreeLook wird mit Hilfe von KI entwickelt. Sie schreibt einen großen Teil des
+Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
+
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
@@ -130,6 +133,8 @@ Beiträge sind willkommen, gleich woher. Damit das Projekt einheitlich bleibt:
 - Bezeichner und Dateinamen sind englisch und ohne Umlaute.
 - Jeder Text, den ein Nutzer sieht, steht in `t('…')` und hat eine englische
   Fassung in `src/i18n/en.ts`.
+- Beiträge, die mit KI entstanden sind, sind willkommen. Wer sie einreicht,
+  hat sie gelesen, geprüft und steht für sie ein.
 - Diese README gibt es deutsch und englisch (`README.en.md`). Wer die eine
   ändert, zieht die andere nach.
 - Quelltext ist UTF-8 ohne BOM mit Unix-Zeilenenden; nur `*.cmd` hat

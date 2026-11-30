@@ -12,6 +12,9 @@ FreeLook is a European project from Germany. It is open to contributions,
 ideas and help from everywhere – it is developed, decided and answered for in
 Europe.
 
+FreeLook is developed with the help of AI. It writes a large part of the
+source code; direction, decisions and responsibility lie with people.
+
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
@@ -131,6 +134,8 @@ consistent:
 - Identifiers and file names are in English and without umlauts.
 - Every text a user sees is wrapped in `t('…')` and has an English version in
   `src/i18n/en.ts`.
+- Contributions made with AI are welcome. Whoever submits them has read and
+  checked them and stands behind them.
 - This README exists in German (`README.md`) and English. Whoever changes one
   updates the other.
 - Source files are UTF-8 without BOM with Unix line endings; only `*.cmd` has
