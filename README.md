@@ -18,36 +18,57 @@ Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.1.0)
+## Stand (Version 0.2.0)
 
 **Vorhanden:**
 
-- E-Mail über JMAP: Ordnerbaum, Nachrichtenliste mit Datumsgruppen, Lesebereich
-  (rechts, unten oder aus), Verfassen, Antworten, Allen antworten,
-  Weiterleiten, Entwürfe, Anlagen (anfügen und speichern), Löschen,
-  Archivieren, Junk, Verschieben (auch per Ziehen auf einen Ordner),
-  Gelesen/Ungelesen, Kennzeichnen, Suche, Ordner anlegen, umbenennen, löschen
-  und leeren, mehrere Konten.
+- **Anmelden mit Adresse und Kennwort.** FreeLook ermittelt die Server selbst:
+  beim Anbieter (JMAP, Autoconfig), im öffentlichen Verzeichnis von
+  Thunderbird, über das DNS und zuletzt über die üblichen Namen. Übertragen
+  wird dabei nur der Teil hinter dem @. Zu Anbietern mit Besonderheiten
+  (App-Passwort, IMAP erst einschalten) zeigt der Dialog einen Hinweis; was
+  sich nicht finden lässt, trägt man von Hand ein.
+- **E-Mail über JMAP oder über IMAP/SMTP:** Ordnerbaum, Nachrichtenliste mit
+  Datumsgruppen, Lesebereich (rechts, unten oder aus), Verfassen, Antworten,
+  Allen antworten, Weiterleiten, Entwürfe, Löschen, Archivieren, Junk,
+  Verschieben (auch per Ziehen auf einen Ordner), Gelesen/Ungelesen,
+  Kennzeichnen, Suche, Ordner anlegen, umbenennen, löschen und leeren, mehrere
+  Konten.
+- **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
+  oder alle auf einmal speichern, Vorschau für Bilder und Textdateien,
+  Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
+  dabei ist, Obergrenze für die Größe.
+- **Optionen** (Datei): Sprache, helles oder dunkles Design, Zeilenabstand,
+  Vorschauzeile, Bilder aus dem Internet, Signatur je Konto, Anhänge.
 - Bedienung wie im klassischen Outlook: Menüband mit Reitern, Kontextmenüs,
   Mehrfachauswahl mit Strg und Umschalt, die gewohnten Tastenkombinationen
   (Hilfe → Tastenkombinationen).
 - Kalender (Tag, Arbeitswoche, Woche, Monat), Personen und Aufgaben – bisher
   **nur lokal auf diesem Rechner** gespeichert.
-- Bilder aus dem Internet werden in Nachrichten erst nach Freigabe geladen.
-- Oberfläche auf Deutsch und Englisch, umschaltbar unter Datei → Optionen.
+- Oberfläche auf Deutsch und Englisch, umschaltbar unter Datei → Allgemein.
   Beim ersten Start gilt die Sprache des Systems.
 
-**Noch nicht geprüft:** Die JMAP-Anbindung ist nach RFC 8620/8621 geschrieben,
-lief aber noch gegen keinen echten Server. Geprüft sind die Oberfläche (mit
-Beispieldaten), der Start der App und die Verbindung zwischen Oberfläche und
-Hauptprozess. Der erste Test gegen Stalwart steht aus.
+**Was geprüft ist und was nicht:**
+
+- Die **IMAP/SMTP-Anbindung** läuft mit `npm run test:imap` gegen einen
+  IMAP- und einen SMTP-Server im eigenen Prozess (Hoodiecrow, smtp-server) und
+  besteht dort alle Schritte, auch in der gebauten App. Gegen das Postfach
+  eines echten Anbieters lief sie noch nicht.
+- Die **automatische Erkennung** ist an Gmail, GMX, Posteo, mailbox.org,
+  T-Online, Outlook.com und Stalwart ausprobiert und findet dort die richtigen
+  Server.
+- Die **JMAP-Anbindung** ist nach RFC 8620/8621 geschrieben, lief aber noch
+  gegen keinen echten Server.
+- Bei **Outlook.com und Microsoft 365** ist die Anmeldung mit Kennwort
+  abgeschaltet; diese Konten gehen erst mit OAuth.
 
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
-1. Test und Fehlerbehebung gegen Stalwart, Push statt Abfrage im Minutentakt
+1. Test gegen echte Postfächer (IMAP-Anbieter, Stalwart), Push statt Abfrage
+   im Minutentakt
 2. Kalender und Kontakte mit dem Server abgleichen (JMAP, sonst CalDAV/CardDAV)
-3. IMAP/SMTP als zweite Anbindung für andere Server
-4. Unterhaltungsansicht, Kategorien, Regeln, Signaturen, Abwesenheitsnotiz
+3. Anmeldung über OAuth (Microsoft, Google)
+4. Unterhaltungsansicht, Kategorien, Regeln, Abwesenheitsnotiz, Drucken
 5. Besprechungsanfragen, Offline-Speicher, eigenes Fenster je Nachricht
 6. Installer für Windows, Pakete für Linux und macOS
 7. Weitere Sprachen
@@ -91,19 +112,24 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | Ort | Inhalt |
 |---|---|
 | `electron/main.ts` | Hauptprozess: Fenster, Konten, Kennwortablage, alle Aufrufe der Oberfläche |
+| `electron/client.ts` | Was jede Anbindung können muss (`MailClient`) |
 | `electron/jmap.ts` | JMAP-Anbindung |
+| `electron/imap.ts` | Anbindung über IMAP und SMTP |
+| `electron/discover.ts` | Ermittelt die Server aus der E-Mail-Adresse |
 | `electron/preload.ts` | Die einzige Brücke zwischen Oberfläche und Hauptprozess |
 | `src/backend/types.ts` | Die Schnittstelle `Backend`, die die Oberfläche kennt |
 | `src/backend/demo.ts` | Beispieldaten im Arbeitsspeicher |
 | `src/components/` | Menüband, Ordnerbereich, Nachrichtenliste, Lesebereich, Verfassen, Kalender, Personen, Aufgaben |
 | `src/App.tsx` | Zustand, Aktionen, Tastatur, Zusammenbau |
-| `src/style.css` | Das gesamte Aussehen |
+| `src/settings.ts` | Einstellungen des Nutzers und ihre Vorgaben |
+| `src/style.css` | Das gesamte Aussehen, hell und dunkel |
 | `src/i18n/` | Sprachen: `en.ts` ist die englische Tabelle, `index.ts` wählt die Sprache |
 | `tools/check-i18n.mjs` | Prüft, ob jeder Text eine englische Fassung hat |
+| `tools/test-imap.ts` | Prüft die IMAP/SMTP-Anbindung gegen Testserver (`npm run test:imap`) |
 
-Die Oberfläche spricht ausschließlich mit der Schnittstelle `Backend`. Eine
-weitere Anbindung (IMAP/SMTP) wird im Hauptprozess neben `jmap.ts` gestellt und
-erfüllt dieselben Aufrufe; die Oberfläche bleibt davon unberührt.
+Die Oberfläche spricht ausschließlich mit der Schnittstelle `Backend`. Im
+Hauptprozess erfüllen JMAP und IMAP/SMTP dieselbe Schnittstelle `MailClient`;
+die Oberfläche weiß nicht, welche Anbindung hinter einem Konto steht.
 
 ## Sprachen
 
@@ -151,8 +177,13 @@ Getroffen am 30.11.2026.
   nativen App.
 - **Vorbild ist das klassische Outlook** (Desktop, volles Menüband), nicht das
   neue Outlook.
-- **JMAP zuerst**, weil es das Hauptprotokoll von Stalwart ist. IMAP/SMTP
-  folgt.
+- **JMAP zuerst**, weil es das Hauptprotokoll von Stalwart ist. Findet
+  FreeLook an einer Adresse beides, nimmt es JMAP. IMAP/SMTP kam am 30.11.2026
+  dazu, weil zum Testen vorerst nur ein IMAP-Postfach bereitsteht; dafür
+  werden imapflow, nodemailer und mailparser benutzt statt eigenen Codes.
+- **Anhänge werden nie von FreeLook geöffnet**, nur gezeigt (Bilder, Text)
+  oder gespeichert. Eine Datei aus einer Mail auszuführen ist der häufigste
+  Weg, sich etwas einzufangen.
 - **Nachgebildet werden Aufbau und Bedienung, nicht Microsofts Eigentum.**
   Name, Logo und Symbole sind eigene. Die Symbole in `src/icons.tsx` sind
   selbst gezeichnet; dort keine Symbole aus Outlook oder aus Microsofts

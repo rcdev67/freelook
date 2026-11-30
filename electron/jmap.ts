@@ -6,6 +6,7 @@ import type {
   MessageFull, MessageSummary,
 } from '../src/backend/types';
 
+import type { MailClient } from './client';
 import { t } from './i18n';
 
 const CORE = 'urn:ietf:params:jmap:core';
@@ -57,7 +58,7 @@ function summary(e: any): MessageSummary {
   };
 }
 
-export class JmapClient {
+export class JmapClient implements MailClient {
   private session: any = null;
   private readonly auth: string;
   private readonly base: string;
@@ -87,6 +88,10 @@ export class JmapClient {
       throw new Error(t('Der Server antwortet mit {status}. {detail}', { status: `${res.status} ${res.statusText}`, detail: text.slice(0, 200) }));
     }
     return res;
+  }
+
+  close(): void {
+    this.session = null;
   }
 
   async connect(): Promise<void> {

@@ -43,7 +43,7 @@ export const backend: Backend = new Proxy({} as Backend, {
         return demoEnabled ? [...real, DEMO_ACCOUNT] : real;
       };
     }
-    if (method === 'addAccount' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
+    if (method === 'addAccount' || method === 'discover' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
       return (...args: unknown[]) => ((inApp ? ipc : demoBackend)[method] as (...a: unknown[]) => unknown)(...args);
     }
     return (accountId: string, ...rest: unknown[]) =>

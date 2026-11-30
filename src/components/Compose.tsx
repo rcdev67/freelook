@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { AccountInfo, Attachment, Contact, Draft } from '../backend/types';
 import { Icon, type IconName } from '../icons';
+import { mentionsAttachment } from '../settings';
 import { formatSize, parseAddresses, validEmail } from '../util';
 
 export interface ComposeInit {
@@ -78,6 +79,10 @@ export function Compose(props: {
   init: ComposeInit;
   account: AccountInfo;
   contacts: Contact[];
+  /** Obergrenze für alle Anlagen zusammen, in Megabyte. */
+  maxAttachMb: number;
+  /** Vor dem Senden nachfragen, wenn ein Anhang erwähnt, aber keiner angefügt ist. */
+  attachReminder: boolean;
   onSend: (draft: Draft) => Promise<void>;
   onSaveDraft: (draft: Draft) => Promise<string>;
   onUpload: (file: File) => Promise<Attachment>;
@@ -95,7 +100,7 @@ export function Compose(props: {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
-  const [asking, setAsking] = useState<'close' | 'subject' | null>(null);
+  const [asking, setAsking] = useState<'close' | 'subject' | 'attachment' | null>(null);
   const [maximized, setMaximized] = useState(false);
   const editor = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -128,7 +133,18 @@ export function Compose(props: {
     draftId,
   });
 
-  const send = async (ignoreSubject = false) => {
+  /** Der selbst geschriebene Teil, ohne das Zitat der Ursprungsnachricht und ohne Signatur. */
+  const ownText = (): string => {
+    const copy = editor.current?.cloneNode(true) as HTMLElement | undefined;
+    if (!copy) return '';
+    const quote = copy.querySelector('hr');
+    while (quote?.nextSibling) quote.nextSibling.remove();
+    quote?.remove();
+    copy.querySelectorAll('.signature').forEach((node) => node.remove());
+    return copy.innerText;
+  };
+
+  const send = async (ignoreSubject = false, ignoreAttachment = false) => {
     if (busy) return;
     const draft = build();
     const recipients = [...draft.to, ...draft.cc, ...draft.bcc];
@@ -136,6 +152,7 @@ export function Compose(props: {
     const invalid = recipients.find((a) => !validEmail(a.email));
     if (invalid) return setError(t('„{email}“ ist keine gültige E-Mail-Adresse.', { email: invalid.email }));
     if (!subject.trim() && !ignoreSubject) return setAsking('subject');
+    if (props.attachReminder && !ignoreAttachment && !attachments.length && mentionsAttachment(`${subject} ${ownText()}`)) return setAsking('attachment');
     setAsking(null);
     setError('');
     setBusy(t('Wird gesendet …'));
@@ -168,6 +185,13 @@ export function Compose(props: {
 
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
+    const limit = props.maxAttachMb * 1024 * 1024;
+    const total = attachments.reduce((sum, a) => sum + a.size, 0) + Array.from(files).reduce((sum, file) => sum + file.size, 0);
+    if (total > limit) {
+      setError(t('Die Anlagen sind zusammen größer als {limit} MB. Die meisten Mailserver lehnen so große Nachrichten ab; die Grenze steht unter Datei → Anhänge.', { limit: props.maxAttachMb }));
+      if (filePicker.current) filePicker.current.value = '';
+      return;
+    }
     setBusy(t('Anlage wird hochgeladen …'));
     setError('');
     try {
@@ -274,14 +298,20 @@ export function Compose(props: {
         {(error || busy) && <div className={`compose-notice${error ? ' is-error' : ''}`}>{error || busy}</div>}
         {asking && (
           <div className="compose-notice is-question">
-            <span>{asking === 'close' ? t('Möchten Sie die Änderungen an dieser Nachricht speichern?') : t('Möchten Sie diese Nachricht ohne Betreff senden?')}</span>
+            <span>
+              {asking === 'close'
+                ? t('Möchten Sie die Änderungen an dieser Nachricht speichern?')
+                : asking === 'subject'
+                  ? t('Möchten Sie diese Nachricht ohne Betreff senden?')
+                  : t('Sie erwähnen einen Anhang, haben aber keine Datei angefügt. Trotzdem senden?')}
+            </span>
             {asking === 'close' ? (
               <>
                 <button className="button is-primary" onClick={() => void save(true)}>{t('Ja')}</button>
                 <button className="button" onClick={props.onClose}>{t('Nein')}</button>
               </>
             ) : (
-              <button className="button is-primary" onClick={() => void send(true)}>{t('Trotzdem senden')}</button>
+              <button className="button is-primary" onClick={() => void send(true, asking === 'attachment')}>{t('Trotzdem senden')}</button>
             )}
             <button className="button" onClick={() => setAsking(null)}>{t('Abbrechen')}</button>
           </div>
@@ -294,6 +324,13 @@ export function Compose(props: {
           suppressContentEditableWarning
           spellCheck
           onInput={() => setDirty(true)}
+          onPaste={(e) => {
+            // Ein Bild oder eine Datei aus der Zwischenablage wird zur Anlage.
+            if (e.clipboardData.files.length) {
+              e.preventDefault();
+              void addFiles(e.clipboardData.files);
+            }
+          }}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
           onDrop={(e) => {
             if (e.dataTransfer.files.length) {

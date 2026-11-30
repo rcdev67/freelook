@@ -1,6 +1,6 @@
 {
   "name": "freelook",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Freier Mail-Client mit der Bedienung des klassischen Outlook, für JMAP-Server wie Stalwart",
   "main": "dist-electron/main.js",
   "private": true,
@@ -10,23 +10,32 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "check:i18n": "node tools/check-i18n.mjs",
+    "test:imap": "esbuild tools/test-imap.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-electron/test-imap.js --log-level=warning && node dist-electron/test-imap.js",
     "build:ui": "vite build",
-    "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist-electron",
+    "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --packages=external --outdir=dist-electron",
     "build": "npm run typecheck && npm run check:i18n && npm run build:ui && npm run build:electron",
     "start": "npm run build && electron ."
   },
   "dependencies": {
     "dompurify": "^3.5.0",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.1",
+    "nodemailer": "^10.6.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/smtp-server": "^3.5.13",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.5.0",
     "esbuild": "^0.28.2",
+    "hoodiecrow-imap": "^3.3.1",
+    "smtp-server": "^3.21.8",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }

@@ -11,6 +11,8 @@ export function MessageList(props: {
   folder: Folder | undefined;
   search: string;
   filter: 'all' | 'unread';
+  /** Vorschauzeile unter dem Betreff anzeigen (Einstellung des Nutzers). */
+  preview: boolean;
   selected: string[];
   onFilter: (filter: 'all' | 'unread') => void;
   onSelect: (id: string, event: { ctrl: boolean; shift: boolean }) => void;
@@ -105,7 +107,7 @@ export function MessageList(props: {
                     <span className="row-subject">{item.subject || t('(Kein Betreff)')}</span>
                     <span className="row-date">{listDate(item.receivedAt)}</span>
                   </div>
-                  <div className="row-preview">{item.preview || ' '}</div>
+                  {props.preview && <div className="row-preview">{item.preview || ' '}</div>}
                 </div>
               );
             })}

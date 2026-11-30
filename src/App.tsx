@@ -4,7 +4,9 @@ import { backend, enableDemo, inApp } from './backend';
 import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, Task } from './backend/types';
 import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
 import { Compose, type ComposeInit } from './components/Compose';
-import { AccountDialog, Backstage, ConfirmDialog, ContextMenu, Modal, PromptDialog, type MenuItem } from './components/Dialogs';
+import { AccountDialog } from './components/Account';
+import { Backstage } from './components/Backstage';
+import { ConfirmDialog, ContextMenu, Modal, PromptDialog, type MenuItem } from './components/Dialogs';
 import { FolderPane, type FolderRef } from './components/FolderPane';
 import { MessageList } from './components/MessageList';
 import { ContactDialog, newContact, PeopleView } from './components/People';
@@ -12,6 +14,7 @@ import { ReadingPane } from './components/ReadingPane';
 import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
 import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
 import { Icon, type IconName } from './icons';
+import { DEFAULT_SETTINGS, signatureHtml, withDefaults, type Settings } from './settings';
 import {
   childrenOf, escapeHtml, folderName, formatAddress, formatAddresses, formatLong, sanitize, stripRemoteImages,
   textToHtml, uid, useStored,
@@ -111,6 +114,19 @@ export function App() {
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useStored<ReadingPosition>('readingPane', 'right');
   const [showFolders, setShowFolders] = useStored('folderPane', true);
+  const [storedSettings, setSettings] = useStored<Settings>('settings', DEFAULT_SETTINGS);
+  const settings = useMemo(() => withDefaults(storedSettings), [storedSettings]);
+
+  // Das Design gilt für das ganze Dokument; „Wie das System“ folgt der Einstellung des Betriebssystems.
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      document.documentElement.dataset.theme = settings.theme === 'system' ? (media.matches ? 'dark' : 'light') : settings.theme;
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [settings.theme]);
 
   const [events, setEvents] = useStored<CalEvent[]>('calendar', []);
   const [contacts, setContacts] = useStored<Contact[]>('contacts', []);
@@ -347,7 +363,7 @@ export function App() {
   const newMail = (to = '') => {
     const target = accountId || accounts[0]?.id;
     if (!target) return setDialog({ kind: 'account' });
-    setCompose({ accountId: target, title: t('Unbenannt'), to, cc: '', bcc: '', subject: '', html: '<p><br></p>', attachments: [] });
+    setCompose({ accountId: target, title: t('Unbenannt'), to, cc: '', bcc: '', subject: '', html: '<p><br></p>' + signatureHtml(settings, target, 'new'), attachments: [] });
   };
 
   const respond = (mode: 'reply' | 'replyAll' | 'forward') => {
@@ -362,7 +378,7 @@ export function App() {
       `<b>${t('Gesendet:')}</b> ${escapeHtml(formatLong(m.receivedAt))}<br><b>${t('An:')}</b> ${escapeHtml(formatAddresses(m.to))}<br>` +
       (m.cc.length ? `<b>${t('Cc:')}</b> ${escapeHtml(formatAddresses(m.cc))}<br>` : '') +
       `<b>${t('Betreff:')}</b> ${escapeHtml(m.subject)}</p>`;
-    const html = `<p><br></p><p><br></p>${head}${original}`;
+    const html = `<p><br></p>${signatureHtml(settings, account.id, 'reply') || '<p><br></p>'}${head}${original}`;
     const thread = { inReplyTo: m.messageId, references: [...m.references, ...m.messageId] };
 
     if (mode === 'forward') {
@@ -751,7 +767,7 @@ export function App() {
   );
 
   return (
-    <div className={`app${inApp ? ' in-app' : ''} platform-${window.freelook?.platform || 'web'}`}>
+    <div className={`app${inApp ? ' in-app' : ''}${settings.density === 'compact' ? ' is-compact' : ''} platform-${window.freelook?.platform || 'web'}`}>
       <div className="titlebar">
         <div className="titlebar-quick">
           <span className="app-mark" title="FreeLook">F</span>
@@ -839,6 +855,7 @@ export function App() {
                 folder={folder}
                 search={search}
                 filter={filter}
+                preview={settings.preview}
                 selected={selected}
                 onFilter={(f) => { setFilter(f); setLimit(50); }}
                 onSelect={selectMessage}
@@ -857,6 +874,8 @@ export function App() {
                   message={message && selected.length === 1 ? message : null}
                   loading={messageLoading}
                   selectedCount={selected.length}
+                  autoImages={settings.autoImages}
+                  onStatus={setStatus}
                   onReply={() => respond('reply')}
                   onReplyAll={() => respond('replyAll')}
                   onForward={() => respond('forward')}
@@ -910,7 +929,7 @@ export function App() {
         )}
         <span className="statusbar-space" />
         <span>{status}</span>
-        {account && <span>{account.demo ? t('Beispieldaten') : t('Verbunden mit: {server} (JMAP)', { server: account.serverUrl.replace(/^https?:\/\//, '') })}</span>}
+        {account && <span>{account.demo ? t('Beispieldaten') : t('Verbunden mit: {server} ({protocol})', { server: account.serverUrl.replace(/^https?:\/\//, ''), protocol: account.protocol === 'imap' ? 'IMAP' : 'JMAP' })}</span>}
       </div>
 
       {error && (
@@ -924,6 +943,8 @@ export function App() {
       {backstage && (
         <Backstage
           accounts={accounts}
+          settings={settings}
+          onSettings={setSettings}
           onBack={() => setBackstage(false)}
           onAddAccount={() => setDialog({ kind: 'account' })}
           onRemoveAccount={removeAccount}
@@ -936,6 +957,8 @@ export function App() {
           init={compose}
           account={accounts.find((a) => a.id === compose.accountId)!}
           contacts={contacts}
+          maxAttachMb={settings.maxAttachMb}
+          attachReminder={settings.attachReminder}
           onSend={sendDraft}
           onSaveDraft={saveDraft}
           onUpload={async (file) => backend.uploadAttachment(compose.accountId, file.name, file.type || 'application/octet-stream', await file.arrayBuffer())}

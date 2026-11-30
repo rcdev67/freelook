@@ -1,9 +1,10 @@
-import { t } from '../i18n';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { backend } from '../backend';
 import type { Attachment, MessageFull } from '../backend/types';
+import { t } from '../i18n';
 import { Icon } from '../icons';
 import { avatarColor, displayName, formatLong, formatSize, hasRemoteContent, initials, sanitize, textToHtml } from '../util';
+import { ContextMenu, Modal, type MenuItem } from './Dialogs';
 
 /**
  * Baut das Dokument für den Rahmen des Lesebereichs. Der Rahmen führt keine
@@ -26,17 +27,47 @@ function frameDocument(html: string, allowRemote: boolean): string {
 </style></head><body>${html}</body></html>`;
 }
 
-function AttachmentChip({ attachment, onSave }: { attachment: Attachment; onSave: () => void }) {
-  const extension = (attachment.name.split('.').pop() || '').slice(0, 4).toUpperCase();
+/** Bilder und Textdateien lassen sich gefahrlos in der App zeigen; alles andere wird nur gespeichert. */
+const previewKind = (a: Attachment): 'image' | 'text' | null =>
+  /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.type) ? 'image' : /^text\/(plain|csv|markdown)$/i.test(a.type) || /\.(txt|csv|md|log)$/i.test(a.name) ? 'text' : null;
+
+function decodeText(dataUrl: string): string {
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+function Preview(props: { accountId: string; attachment: Attachment; onSave: () => void; onClose: () => void }) {
+  const { attachment } = props;
+  const kind = previewKind(attachment);
+  const [data, setData] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    backend
+      .blobDataUrl(props.accountId, attachment.blobId, attachment.type)
+      .then((url) => alive && setData(url))
+      .catch((e: Error) => alive && setError(e.message));
+    return () => { alive = false; };
+  }, [props.accountId, attachment]);
+
   return (
-    <button className="attachment" onClick={onSave} title={t('{name} speichern', { name: attachment.name })}>
-      <span className="attachment-type">{extension || 'DAT'}</span>
-      <span className="attachment-text">
-        <span className="attachment-name">{attachment.name}</span>
-        <span className="attachment-size">{formatSize(attachment.size)}</span>
-      </span>
-      <Icon name="chevronDown" size={12} />
-    </button>
+    <Modal
+      title={attachment.name}
+      width={860}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button className="button is-primary" onClick={props.onSave}><Icon name="download" size={14} /> {t('Speichern')}</button>
+          <button className="button" onClick={props.onClose}>{t('Schließen')}</button>
+        </>
+      }
+    >
+      {error && <p className="modal-error">{error}</p>}
+      {!error && data === null && <p className="modal-text">{t('Wird geladen …')}</p>}
+      {data !== null && kind === 'image' && <img className="preview-image" src={data} alt={attachment.name} />}
+      {data !== null && kind === 'text' && <pre className="preview-text">{decodeText(data).slice(0, 200_000)}</pre>}
+    </Modal>
   );
 }
 
@@ -45,20 +76,26 @@ export function ReadingPane(props: {
   message: MessageFull | null;
   loading: boolean;
   selectedCount: number;
+  /** Bilder aus dem Internet ohne Nachfrage laden (Einstellung des Nutzers). */
+  autoImages: boolean;
   onReply: () => void;
   onReplyAll: () => void;
   onForward: () => void;
   onEditDraft: () => void;
   onError: (message: string) => void;
+  onStatus: (message: string) => void;
 }) {
   const { message, accountId } = props;
-  const [allowRemote, setAllowRemote] = useState(false);
+  const [allowRemote, setAllowRemote] = useState(props.autoImages);
   const [inline, setInline] = useState<Record<string, string>>({});
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [preview, setPreview] = useState<Attachment | null>(null);
 
   useEffect(() => {
-    setAllowRemote(false);
+    setAllowRemote(props.autoImages);
     setInline({});
-  }, [message?.id]);
+    setPreview(null);
+  }, [message?.id, props.autoImages]);
 
   // Eingebettete Bilder (cid:) kommen als Anhang; sie werden nachgeladen und eingesetzt.
   useEffect(() => {
@@ -103,6 +140,29 @@ export function ReadingPane(props: {
 
   const sender = message.from[0];
   const files = message.attachments.filter((a) => !a.inline);
+  const save = (a: Attachment) => {
+    if (accountId) backend.saveAttachment(accountId, a).catch((e: Error) => props.onError(e.message));
+  };
+  const saveAll = () => {
+    if (!accountId) return;
+    backend
+      .saveAllAttachments(accountId, files)
+      .then((count) => count && props.onStatus(t('{count} Anlagen wurden gespeichert.', { count })))
+      .catch((e: Error) => props.onError(e.message));
+  };
+  const openMenu = (event: MouseEvent, a: Attachment) => {
+    event.preventDefault();
+    const box = event.currentTarget.getBoundingClientRect();
+    setMenu({
+      x: box.left,
+      y: box.bottom + 2,
+      items: [
+        { label: t('Vorschau'), icon: 'image', disabled: !previewKind(a), onClick: () => setPreview(a) },
+        { label: t('Speichern unter …'), icon: 'download', onClick: () => save(a) },
+        { label: t('Alle Anlagen speichern …'), icon: 'folder', disabled: files.length < 2, onClick: saveAll },
+      ],
+    });
+  };
 
   return (
     <div className="reading-pane">
@@ -156,13 +216,29 @@ export function ReadingPane(props: {
         )}
         {files.length > 0 && (
           <div className="attachments">
-            {files.map((a) => (
-              <AttachmentChip
-                key={a.blobId + a.name}
-                attachment={a}
-                onSave={() => accountId && backend.saveAttachment(accountId, a).catch((e: Error) => props.onError(e.message))}
-              />
-            ))}
+            {files.map((a) => {
+              const extension = (a.name.split('.').pop() || '').slice(0, 4).toUpperCase();
+              return (
+                <button
+                  className="attachment"
+                  key={a.blobId + a.name}
+                  title={a.name}
+                  onClick={(e) => openMenu(e, a)}
+                  onDoubleClick={() => (previewKind(a) ? setPreview(a) : save(a))}
+                  onContextMenu={(e) => openMenu(e, a)}
+                >
+                  <span className="attachment-type">{extension || 'DAT'}</span>
+                  <span className="attachment-text">
+                    <span className="attachment-name">{a.name}</span>
+                    <span className="attachment-size">{formatSize(a.size)}</span>
+                  </span>
+                  <Icon name="chevronDown" size={12} />
+                </button>
+              );
+            })}
+            {files.length > 1 && (
+              <button className="attachment is-all" onClick={saveAll}><Icon name="download" size={16} /> {t('Alle speichern')}</button>
+            )}
           </div>
         )}
       </div>
@@ -172,6 +248,8 @@ export function ReadingPane(props: {
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         srcDoc={frameDocument(body, allowRemote)}
       />
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {preview && accountId && <Preview accountId={accountId} attachment={preview} onSave={() => save(preview)} onClose={() => setPreview(null)} />}
     </div>
   );
 }

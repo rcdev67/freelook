@@ -18,36 +18,56 @@ source code; direction, decisions and responsibility lie with people.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.1.0)
+## Status (version 0.2.0)
 
 **Available:**
 
-- Mail over JMAP: folder tree, message list with date groups, reading pane
-  (right, bottom or off), compose, reply, reply all, forward, drafts,
-  attachments (attach and save), delete, archive, junk, move (also by dragging
-  onto a folder), read/unread, flag, search, create, rename, delete and empty
+- **Sign in with address and password.** FreeLook works out the servers by
+  itself: from the provider (JMAP, autoconfig), from Thunderbird’s public
+  directory, from DNS and finally from the usual names. Only the part after
+  the @ is transmitted. For providers with special requirements (app password,
+  IMAP has to be switched on) the dialog shows a hint; whatever cannot be
+  found is entered by hand.
+- **Mail over JMAP or over IMAP/SMTP:** folder tree, message list with date
+  groups, reading pane (right, bottom or off), compose, reply, reply all,
+  forward, drafts, delete, archive, junk, move (also by dragging onto a
+  folder), read/unread, flag, search, create, rename, delete and empty
   folders, several accounts.
+- **Attachments:** attach (also by dragging or from the clipboard), save one
+  by one or all at once, preview for pictures and text files, a reminder
+  before sending when the text mentions an attachment and none is attached, a
+  size limit.
+- **Options** (File): language, light or dark theme, spacing, preview line,
+  pictures from the internet, signature per account, attachments.
 - Handling as in classic Outlook: ribbon with tabs, context menus, multiple
   selection with Ctrl and Shift, the familiar keyboard shortcuts
   (Help → Keyboard Shortcuts).
 - Calendar (day, work week, week, month), people and tasks – so far stored
   **only locally on this computer**.
-- Pictures from the internet are loaded in a message only after you allow it.
-- Interface in German and English, switchable under File → Options. On first
+- Interface in German and English, switchable under File → General. On first
   start the language of the system applies.
 
-**Not yet verified:** the JMAP connection is written to RFC 8620/8621 but has
-not yet run against a real server. What has been checked is the interface
-(with sample data), the start of the app and the link between interface and
-main process. The first test against Stalwart is still to come.
+**What has been verified and what has not:**
+
+- The **IMAP/SMTP connection** runs with `npm run test:imap` against an IMAP
+  and an SMTP server in the same process (Hoodiecrow, smtp-server) and passes
+  every step there, in the built app too. It has not yet run against the
+  mailbox of a real provider.
+- **Automatic discovery** has been tried with Gmail, GMX, Posteo, mailbox.org,
+  T-Online, Outlook.com and Stalwart and finds the right servers there.
+- The **JMAP connection** is written to RFC 8620/8621 but has not yet run
+  against a real server.
+- **Outlook.com and Microsoft 365** have switched off sign-in with a password;
+  these accounts will only work with OAuth.
 
 **Still missing** (planned in this order):
 
-1. Testing and fixing against Stalwart, push instead of polling every minute
+1. Testing against real mailboxes (IMAP providers, Stalwart), push instead of
+   polling every minute
 2. Syncing calendar and contacts with the server (JMAP, otherwise
    CalDAV/CardDAV)
-3. IMAP/SMTP as a second connection for other servers
-4. Conversation view, categories, rules, signatures, out-of-office reply
+3. Sign-in over OAuth (Microsoft, Google)
+4. Conversation view, categories, rules, out-of-office reply, printing
 5. Meeting requests, offline storage, a separate window per message
 6. Installer for Windows, packages for Linux and macOS
 7. Further languages
@@ -91,19 +111,24 @@ npm did not run Electron’s install script. In that case run
 | Place | Content |
 |---|---|
 | `electron/main.ts` | Main process: window, accounts, password storage, every call from the interface |
+| `electron/client.ts` | What every connection must be able to do (`MailClient`) |
 | `electron/jmap.ts` | JMAP connection |
+| `electron/imap.ts` | Connection over IMAP and SMTP |
+| `electron/discover.ts` | Works out the servers from the email address |
 | `electron/preload.ts` | The only bridge between interface and main process |
 | `src/backend/types.ts` | The `Backend` interface the user interface knows |
 | `src/backend/demo.ts` | Sample data in memory |
 | `src/components/` | Ribbon, folder pane, message list, reading pane, compose, calendar, people, tasks |
 | `src/App.tsx` | State, actions, keyboard, assembly |
-| `src/style.css` | The entire look |
+| `src/settings.ts` | The user’s settings and their defaults |
+| `src/style.css` | The entire look, light and dark |
 | `src/i18n/` | Languages: `en.ts` is the English table, `index.ts` picks the language |
 | `tools/check-i18n.mjs` | Checks that every text has an English version |
+| `tools/test-imap.ts` | Tests the IMAP/SMTP connection against test servers (`npm run test:imap`) |
 
-The interface talks only to the `Backend` interface. A further connection
-(IMAP/SMTP) is placed in the main process next to `jmap.ts` and answers the
-same calls; the interface stays untouched.
+The interface talks only to the `Backend` interface. In the main process JMAP
+and IMAP/SMTP fulfil the same `MailClient` interface; the user interface does
+not know which connection is behind an account.
 
 ## Languages
 
@@ -154,7 +179,13 @@ Made on 30 November 2026.
   JSON. The price is higher memory use than a native app.
 - **The model is classic Outlook** (desktop, full ribbon), not the new
   Outlook.
-- **JMAP first**, because it is Stalwart’s main protocol. IMAP/SMTP follows.
+- **JMAP first**, because it is Stalwart’s main protocol. If FreeLook finds
+  both at an address, it takes JMAP. IMAP/SMTP was added on 30 November 2026
+  because for now only an IMAP mailbox is available for testing; it uses
+  imapflow, nodemailer and mailparser instead of code of our own.
+- **FreeLook never opens attachments**, it only shows them (pictures, text)
+  or saves them. Running a file from an email is the most common way to catch
+  something.
 - **What is recreated is layout and handling, not Microsoft’s property.**
   Name, logo and icons are our own. The icons in `src/icons.tsx` are drawn by
   hand; do not add icons from Outlook or from Microsoft’s icon sets there.

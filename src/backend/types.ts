@@ -7,10 +7,30 @@ export interface Address {
   email: string;
 }
 
+export type Protocol = 'jmap' | 'imap';
+
+export interface ServerEndpoint {
+  host: string;
+  port: number;
+  /** tls: von Anfang an verschlüsselt; starttls: Verschlüsselung wird nach dem Verbinden eingeschaltet. */
+  security: 'tls' | 'starttls' | 'none';
+}
+
+/** Wie ein Konto den Server erreicht. Bei JMAP genügt die Adresse, bei IMAP braucht es Empfang und Versand. */
+export interface ServerSettings {
+  protocol: Protocol;
+  username: string;
+  jmapUrl?: string;
+  imap?: ServerEndpoint;
+  smtp?: ServerEndpoint;
+}
+
 export interface AccountInfo {
   id: string;
   name: string;
   email: string;
+  protocol: Protocol;
+  /** Zur Anzeige: Adresse des JMAP-Servers oder Name des IMAP-Servers. */
   serverUrl: string;
   username: string;
   demo?: boolean;
@@ -19,9 +39,25 @@ export interface AccountInfo {
 export interface NewAccount {
   name: string;
   email: string;
-  serverUrl: string;
-  username: string;
   password: string;
+  /** Fehlt die Angabe, ermittelt FreeLook die Einstellungen aus der Adresse. */
+  settings?: ServerSettings;
+}
+
+/** Was sich aus einer E-Mail-Adresse über ihren Server herausfinden ließ. */
+export interface Discovery {
+  domain: string;
+  jmapUrl: string | null;
+  imap: ServerEndpoint | null;
+  smtp: ServerEndpoint | null;
+  /** Mögliche Benutzernamen, der wahrscheinlichste zuerst. */
+  usernames: string[];
+  /** Name des Anbieters, wenn er bekannt ist. */
+  provider: string | null;
+  /** Woher die Angaben stammen: vom Anbieter selbst, aus dem Verzeichnis, aus dem DNS oder geraten. */
+  source: 'provider' | 'directory' | 'dns' | 'guess' | 'none';
+  /** Hinweis in der Sprache der Oberfläche, etwa auf ein nötiges App-Passwort. */
+  hint: string | null;
 }
 
 export type FolderRole = 'inbox' | 'drafts' | 'sent' | 'trash' | 'junk' | 'archive' | null;
@@ -111,6 +147,7 @@ export interface Backend {
   /** Teilt dem Hauptprozess die Sprache der Oberfläche mit, damit seine Meldungen dazu passen. */
   setLanguage(lang: 'de' | 'en'): Promise<void>;
   accounts(): Promise<AccountInfo[]>;
+  discover(email: string): Promise<Discovery>;
   addAccount(account: NewAccount): Promise<AccountInfo>;
   removeAccount(accountId: string): Promise<void>;
   folders(accountId: string): Promise<Folder[]>;
@@ -130,6 +167,8 @@ export interface Backend {
   /** Liefert einen Anhang als data:-URL, etwa für eingebettete Bilder. */
   blobDataUrl(accountId: string, blobId: string, type: string): Promise<string>;
   saveAttachment(accountId: string, attachment: Attachment): Promise<void>;
+  /** Fragt nach einem Ordner und legt alle Anlagen dort ab. Liefert die Zahl der gespeicherten Dateien. */
+  saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
   storeGet(key: string): Promise<unknown>;
   storeSet(key: string, value: unknown): Promise<void>;

@@ -11,6 +11,7 @@ export const DEMO_ACCOUNT: AccountInfo = {
   id: 'demo',
   name: 'Alex Beispiel',
   email: 'alex@beispiel.example',
+  protocol: 'jmap',
   serverUrl: t('Beispieldaten'),
   username: 'alex',
   demo: true,
@@ -105,6 +106,8 @@ const store = new Map<string, unknown>();
 export const demoBackend: Backend = {
   setLanguage: () => Promise.resolve(),
   accounts: () => wait([DEMO_ACCOUNT]),
+  discover: (email) =>
+    wait({ domain: email.split('@')[1] || '', jmapUrl: null, imap: null, smtp: null, usernames: [email], provider: null, source: 'none' as const, hint: null }),
   addAccount: (_account: NewAccount) => Promise.reject(new Error(t('Ein echtes Konto lässt sich nur in der installierten App einrichten, nicht in der Vorschau im Browser.'))),
   removeAccount: () => wait(undefined),
 
@@ -197,6 +200,7 @@ export const demoBackend: Backend = {
   },
 
   blobDataUrl: () => wait('data:,'),
+  saveAllAttachments: () => Promise.reject(new Error(t('Die Beispieldaten enthalten keine echten Anlagen.'))),
   saveAttachment: () => Promise.reject(new Error(t('Die Beispieldaten enthalten keine echten Anlagen.'))),
   uploadAttachment: (_accountId, name, type, data) => wait({ blobId: 'u' + ++counter, name, type, size: data.byteLength }),
 

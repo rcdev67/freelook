@@ -163,7 +163,6 @@ export const en: Record<string, string> = {
   'Sie haben diese Nachricht weitergeleitet.': 'You forwarded this message.',
   'Klicken Sie hier, um Bilder herunterzuladen. Zum Schutz Ihrer Privatsphäre wurden Bilder aus dem Internet nicht geladen.':
     'Click here to download pictures. To help protect your privacy, pictures from the internet were not loaded.',
-  '{name} speichern': 'Save {name}',
   'Anhang': 'Attachment',
   'Anlage speichern': 'Save Attachment',
 
@@ -209,7 +208,6 @@ export const en: Record<string, string> = {
   'Elemente: {count}': 'Items: {count}',
   'Ungelesen: {count}': 'Unread: {count}',
   'Beispieldaten': 'Sample data',
-  'Verbunden mit: {server} (JMAP)': 'Connected to: {server} (JMAP)',
   'Senden/Empfangen …': 'Send/Receive …',
   'Alle Ordner sind auf dem neuesten Stand.': 'All folders are up to date.',
   'Fehler beim Senden/Empfangen': 'Send/Receive error',
@@ -226,30 +224,23 @@ export const en: Record<string, string> = {
   'Mit Beispieldaten ansehen': 'Explore with sample data',
   'Verbindung wird geprüft …': 'Checking connection …',
   'Verbinden': 'Connect',
-  'Verbinden Sie ein Postfach auf einem JMAP-Server, zum Beispiel Stalwart. Das Kennwort wird mit dem Schlüsselspeicher des Betriebssystems verschlüsselt auf diesem Rechner abgelegt.':
-    'Connect a mailbox on a JMAP server such as Stalwart. The password is stored on this computer, encrypted with the key store of the operating system.',
   'Dies ist die Vorschau im Browser. Ein Konto lässt sich nur in der App einrichten.': 'This is the preview in the browser. An account can only be set up in the app.',
   'Ihr Name': 'Your name',
-  'Vor- und Nachname': 'First and last name',
   'E-Mail-Adresse': 'Email address',
   'Server': 'Server',
   'Benutzername': 'User name',
   'wie die E-Mail-Adresse': 'same as the email address',
   'Kennwort': 'Password',
   'Informationen': 'Info',
-  'Optionen': 'Options',
   'Über FreeLook': 'About FreeLook',
   'Sprache': 'Language',
   'Nach einem Wechsel der Sprache wird das Fenster neu geladen.': 'The window reloads after the language is changed.',
   'Kontoinformationen': 'Account Information',
   'Beispieldaten, nichts davon wird gespeichert': 'Sample data, none of it is saved',
-  'FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und ist in erster Linie für Stalwart gedacht; weitere Anbindungen (IMAP/SMTP, CalDAV, CardDAV) folgen.':
-    'FreeLook is a free mail client that works like classic Outlook. It speaks JMAP and is built first of all for Stalwart; further connections (IMAP/SMTP, CalDAV, CardDAV) will follow.',
   'FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.':
     'FreeLook is an independent project and is not affiliated with Microsoft. Outlook is a trademark of Microsoft Corporation.',
   'FreeLook ist ein europäisches Projekt aus Deutschland. Beiträge und Anregungen sind von überall willkommen.':
     'FreeLook is a European project from Germany. Contributions and ideas are welcome from everywhere.',
-  'Version 0.1.0': 'Version 0.1.0',
 
   // ---- Kalender --------------------------------------------------------------
   'Meine Kalender': 'My Calendars',
@@ -361,4 +352,104 @@ export const en: Record<string, string> = {
   '<p>Hallo Herr Kettler,</p><p>bevor Sie kommen, noch eine Frage: </p>': '<p>Hello Mr Kettler,</p><p>one more question before you come: </p>',
   'Sie haben gewonnen!!!': 'You have won!!!',
   '<p>Herzlichen Glückwunsch! Klicken Sie hier, um Ihren Gewinn abzuholen.</p>': '<p>Congratulations! Click here to collect your prize.</p>',
+
+  // ---- Anmeldung, Optionen, Anhänge (Version 0.2.0) ------------------------
+  'Geben Sie Ihre E-Mail-Adresse und Ihr Kennwort ein. Den Rest findet FreeLook in der Regel selbst heraus.':
+    'Enter your email address and password. FreeLook usually works out the rest by itself.',
+  'So sehen ihn die Empfänger': 'As recipients will see it',
+  'Servereinstellungen werden gesucht …': 'Looking up server settings …',
+  'Gefunden: JMAP-Server {server}': 'Found: JMAP server {server}',
+  'Gefunden: {server} ({source})': 'Found: {server} ({source})',
+  'vom Anbieter': 'from the provider',
+  'aus dem Verzeichnis der Mailanbieter': 'from the directory of mail providers',
+  'aus dem DNS': 'from DNS',
+  'nach den üblichen Namen': 'by the usual names',
+  'Für diese Adresse wurde kein Server gefunden. Bitte die Einstellungen von Hand eintragen.':
+    'No server was found for this address. Please enter the settings by hand.',
+  'Servereinstellungen von Hand': 'Enter server settings by hand',
+  'Hilfe zur Anmeldung': 'Help with signing in',
+  'Meist genügen Adresse und Kennwort. FreeLook fragt den Anbieter und ein öffentliches Verzeichnis nach den Servern; dabei wird nur der Teil hinter dem @ übertragen, nie die Adresse oder das Kennwort.':
+    'Address and password are usually enough. FreeLook asks the provider and a public directory for the servers; only the part after the @ is transmitted, never the address or the password.',
+  'Wird die Anmeldung abgelehnt, obwohl das Kennwort stimmt, verlangt der Anbieter oft ein eigenes App-Passwort für Mail-Programme oder IMAP ist im Postfach noch nicht eingeschaltet.':
+    'If sign-in is rejected although the password is right, the provider often requires a separate app password for mail programs, or IMAP is not yet switched on in the mailbox.',
+  'Der Benutzername ist fast immer die ganze E-Mail-Adresse, selten nur der Teil vor dem @.':
+    'The user name is almost always the whole email address, rarely just the part before the @.',
+  'Von Hand: Der Posteingangsserver heißt häufig imap.… oder mail.… (Port 993, SSL/TLS), der Postausgangsserver smtp.… (Port 465 mit SSL/TLS oder 587 mit STARTTLS). Die genauen Angaben stehen in der Hilfe Ihres Anbieters unter „IMAP“.':
+    'By hand: the incoming server is often called imap.… or mail.… (port 993, SSL/TLS), the outgoing server smtp.… (port 465 with SSL/TLS or 587 with STARTTLS). The exact details are in your provider’s help under “IMAP”.',
+  'Das Kennwort wird mit dem Schlüsselspeicher des Betriebssystems verschlüsselt auf diesem Rechner abgelegt.':
+    'The password is stored on this computer, encrypted with the key store of the operating system.',
+  'Kontotyp': 'Account type',
+  'Port': 'Port',
+  'Posteingangsserver': 'Incoming server',
+  'Postausgangsserver': 'Outgoing server',
+  'Keine (unverschlüsselt)': 'None (unencrypted)',
+  'Google verlangt für Mail-Programme ein App-Passwort; das normale Kennwort funktioniert nicht. Es lässt sich im Google-Konto unter „Sicherheit“ anlegen, sobald die Bestätigung in zwei Schritten eingeschaltet ist.':
+    'Google requires an app password for mail programs; the normal password does not work. You can create one in your Google Account under “Security” once 2-Step Verification is turned on.',
+  'Microsoft lässt die Anmeldung mit Kennwort über IMAP nicht mehr zu. Konten bei Outlook.com und Microsoft 365 kann FreeLook deshalb noch nicht einbinden.':
+    'Microsoft no longer allows signing in with a password over IMAP. FreeLook therefore cannot connect accounts at Outlook.com and Microsoft 365 yet.',
+  'Apple verlangt ein anwendungsspezifisches Passwort. Es lässt sich unter account.apple.com im Bereich „Anmeldung und Sicherheit“ anlegen.':
+    'Apple requires an app-specific password. You can create one at account.apple.com under “Sign-In and Security”.',
+  'Yahoo verlangt für Mail-Programme ein App-Passwort. Es lässt sich in den Einstellungen zur Kontosicherheit erzeugen.':
+    'Yahoo requires an app password for mail programs. You can generate one in the account security settings.',
+  'Bei GMX und WEB.DE muss der Abruf über IMAP erst eingeschaltet werden: im Postfach unter Einstellungen → POP3/IMAP Abruf.':
+    'At GMX and WEB.DE, access over IMAP has to be switched on first: in the mailbox under Settings → POP3/IMAP access.',
+  'Die Telekom verlangt ein eigenes „Passwort für E-Mail-Programme“. Es wird im Kundencenter unter den E-Mail-Einstellungen festgelegt.':
+    'Telekom requires a separate “password for email programs”. It is set in the customer centre under the email settings.',
+  'Allgemein': 'General',
+  'Anzeige': 'Display',
+  'Signatur': 'Signature',
+  'Anhänge': 'Attachments',
+  'Noch ist kein Postfach verbunden.': 'No mailbox is connected yet.',
+  'Design': 'Theme',
+  'Wie das System': 'Same as system',
+  'Hell': 'Light',
+  'Dunkel': 'Dark',
+  'Zeilenabstand': 'Spacing',
+  'Normal': 'Normal',
+  'Kompakt': 'Compact',
+  'Nachrichtenvorschau in der Liste anzeigen': 'Show message preview in the list',
+  'Bilder aus dem Internet automatisch laden': 'Load pictures from the internet automatically',
+  'Absender können damit erkennen, wann und wo eine Nachricht geöffnet wurde. Ausgeschaltet fragt FreeLook je Nachricht.':
+    'This lets senders see when and where a message was opened. When switched off, FreeLook asks for each message.',
+  'Die Lage des Lesebereichs stellen Sie im Menüband unter „Ansicht“ ein.':
+    'The position of the reading pane is set in the ribbon under “View”.',
+  'Konto': 'Account',
+  'Mit freundlichen Grüßen\nVorname Nachname': 'Kind regards\nFirst name Last name',
+  'In neue Nachrichten einfügen': 'Add to new messages',
+  'In Antworten und Weiterleitungen einfügen': 'Add to replies and forwards',
+  'Vor dem Senden an einen fehlenden Anhang erinnern': 'Remind me of a missing attachment before sending',
+  'FreeLook fragt nach, wenn der Text einen Anhang erwähnt, aber keine Datei angefügt ist.':
+    'FreeLook asks when the text mentions an attachment but no file is attached.',
+  'Größte Nachricht': 'Largest message',
+  'Größere Anlagen nimmt FreeLook nicht an, weil die meisten Mailserver sie ablehnen. Üblich sind 20 bis 25 MB.':
+    'FreeLook does not accept larger attachments because most mail servers reject them. 20 to 25 MB is usual.',
+  'Empfangene Anlagen lassen sich im Lesebereich einzeln oder alle auf einmal speichern; Bilder und Textdateien zeigt FreeLook als Vorschau. Geöffnet wird eine Anlage nie von selbst.':
+    'Received attachments can be saved one by one or all at once in the reading pane; FreeLook shows pictures and text files as a preview. An attachment is never opened by itself.',
+  'FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.':
+    'FreeLook is a free mail client that works like classic Outlook. It speaks JMAP and IMAP/SMTP and is built first of all for Stalwart; calendar and contacts over the server will follow.',
+  'Version 0.2.0': 'Version 0.2.0',
+  'Die Anlagen sind zusammen größer als {limit} MB. Die meisten Mailserver lehnen so große Nachrichten ab; die Grenze steht unter Datei → Anhänge.':
+    'The attachments together are larger than {limit} MB. Most mail servers reject messages that large; the limit is set under File → Attachments.',
+  'Sie erwähnen einen Anhang, haben aber keine Datei angefügt. Trotzdem senden?':
+    'You mention an attachment but have not attached a file. Send anyway?',
+  '{count} Anlagen wurden gespeichert.': '{count} attachments were saved.',
+  'Vorschau': 'Preview',
+  'Speichern unter …': 'Save As …',
+  'Alle Anlagen speichern …': 'Save All Attachments …',
+  'Alle Anlagen speichern': 'Save All Attachments',
+  'Alle speichern': 'Save All',
+  'Die Anlage ist nicht mehr verfügbar.': 'The attachment is no longer available.',
+  'Verbunden mit: {server} ({protocol})': 'Connected to: {server} ({protocol})',
+  'Der Server {host} hat die Anmeldung abgelehnt. Benutzername und Kennwort prüfen.':
+    'The server {host} rejected the sign-in. Check the user name and password.',
+  'Für dieses Konto ist kein Server für den Versand eingerichtet.':
+    'No server for sending is set up for this account.',
+  'Die Nachricht wurde nicht gesendet: {detail}': 'The message was not sent: {detail}',
+  'Für dieses Konto fehlt der Server für den Empfang.':
+    'The server for receiving is missing for this account.',
+  'Für {domain} ließ sich kein Mailserver ermitteln. Bitte die Servereinstellungen von Hand eintragen.':
+    'No mail server could be found for {domain}. Please enter the server settings by hand.',
+  'Der Empfang klappt, aber für den Versand ließ sich kein Server ermitteln. Bitte den Postausgangsserver von Hand eintragen.':
+    'Receiving works, but no server for sending could be found. Please enter the outgoing server by hand.',
+  'Der Empfang klappt, der Versand aber nicht: {detail}': 'Receiving works, but sending does not: {detail}',
 };
