@@ -83,6 +83,10 @@ export function Compose(props: {
   maxAttachMb: number;
   /** Vor dem Senden nachfragen, wenn ein Anhang erwähnt, aber keiner angefügt ist. */
   attachReminder: boolean;
+  /** Die Signatur des Kontos als HTML; leer, wenn keine hinterlegt ist. */
+  signature: string;
+  /** Öffnet die Einstellungen zur Signatur. */
+  onEditSignature: () => void;
   onSend: (draft: Draft) => Promise<void>;
   onSaveDraft: (draft: Draft) => Promise<string>;
   onUpload: (file: File) => Promise<Attachment>;
@@ -255,6 +259,19 @@ export function Compose(props: {
           </button>
           <button className={`tool is-wide${importance === 'low' ? ' is-active' : ''}`} onClick={() => change(setImportance)(importance === 'low' ? 'normal' : 'low')} title={t('Wichtigkeit: niedrig')}>
             <Icon name="down" size={15} className="tone-blue" /> {t('Wichtigkeit: niedrig')}
+          </button>
+          <button
+            className="tool is-wide"
+            title={props.signature ? t('Signatur an der Schreibmarke einfügen') : t('Noch keine Signatur hinterlegt – hier legen Sie eine an')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (!props.signature) return props.onEditSignature();
+              editor.current?.focus();
+              document.execCommand('insertHTML', false, props.signature);
+              setDirty(true);
+            }}
+          >
+            <Icon name="pencil" size={15} /> {t('Signatur')}
           </button>
           <span className="tool-separator" />
           <button className="tool is-wide" onClick={() => void save(false)} title={t('Entwurf speichern (Strg+S)')}>{t('Speichern')}</button>

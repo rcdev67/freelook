@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=FreeLook
+GenericName=Mail Client
+GenericName[de]=E-Mail-Programm
+Comment=Free mail client that works like classic Outlook
+Comment[de]=Freier Mail-Client mit der Bedienung des klassischen Outlook
+Exec=/opt/freelook/freelook %U
+Icon=/opt/freelook/freelook.png
+Terminal=false
+Categories=Network;Email;Office;
+MimeType=x-scheme-handler/mailto;
+StartupWMClass=FreeLook

@@ -1,6 +1,6 @@
 {
   "name": "freelook",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Freier Mail-Client mit der Bedienung des klassischen Outlook, für JMAP-Server wie Stalwart",
   "main": "dist-electron/main.js",
   "private": true,

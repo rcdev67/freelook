@@ -74,7 +74,6 @@ function SecuritySelect(props: { value: Security; onChange: (value: Security) =>
 export function AccountDialog(props: {
   first: boolean;
   onAdd: (account: NewAccount) => Promise<void>;
-  onDemo?: () => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
@@ -156,9 +155,8 @@ export function AccountDialog(props: {
       onClose={props.onClose}
       footer={
         <>
-          {props.onDemo && <button className="button is-left" onClick={props.onDemo}>{t('Mit Beispieldaten ansehen')}</button>}
           <button className="button is-primary" onClick={submit} disabled={!complete || busy}>{busy ? t('Verbindung wird geprüft …') : t('Verbinden')}</button>
-          <button className="button" onClick={props.onClose}>{t('Abbrechen')}</button>
+          <button className="button" onClick={props.onClose}>{props.first ? t('Später einrichten') : t('Abbrechen')}</button>
         </>
       }
     >

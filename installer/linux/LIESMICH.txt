@@ -1,0 +1,89 @@
+FreeLook für Linux (x86-64)
+===========================
+
+Dieses Archiv ist noch auf keinem Linux-Rechner ausprobiert worden. Bitte
+melden, was nicht geht: https://github.com/rcdev67/freelook/issues
+
+Ausprobieren, ohne etwas zu installieren
+----------------------------------------
+
+    tar -xzf FreeLook-<Version>-linux-x64.tar.gz
+    cd FreeLook-<Version>
+    ./freelook
+
+Fest einrichten
+---------------
+
+    sudo mv FreeLook-<Version> /opt/freelook
+    sudo chown root:root /opt/freelook/chrome-sandbox
+    sudo chmod 4755 /opt/freelook/chrome-sandbox
+    cp /opt/freelook/freelook.desktop ~/.local/share/applications/
+
+Danach steht FreeLook im Startmenü.
+
+Wenn es nicht startet
+---------------------
+
+Meldet das Programm einen Fehler zur „SUID sandbox“, fehlen der Datei
+chrome-sandbox die Rechte aus dem Abschnitt oben. Zum bloßen Ausprobieren geht
+auch
+
+    ./freelook --no-sandbox
+
+Das schaltet eine Schutzschicht ab und ist nichts für den Alltag.
+
+Kennwort
+--------
+
+FreeLook verschlüsselt das Kennwort mit dem Schlüsselbund des Systems (GNOME
+Keyring, KWallet). Läuft keiner, gilt das Kennwort nur bis zum Beenden und
+muss nach jedem Start neu eingegeben werden.
+
+Konten, Einstellungen und das Protokoll freelook.log liegen unter
+~/.config/FreeLook.
+
+
+FreeLook for Linux (x86-64)
+===========================
+
+This archive has not yet been tried on any Linux machine. Please report what
+does not work: https://github.com/rcdev67/freelook/issues
+
+Try it without installing anything
+----------------------------------
+
+    tar -xzf FreeLook-<version>-linux-x64.tar.gz
+    cd FreeLook-<version>
+    ./freelook
+
+Set it up permanently
+---------------------
+
+    sudo mv FreeLook-<version> /opt/freelook
+    sudo chown root:root /opt/freelook/chrome-sandbox
+    sudo chmod 4755 /opt/freelook/chrome-sandbox
+    cp /opt/freelook/freelook.desktop ~/.local/share/applications/
+
+FreeLook then appears in the application menu.
+
+If it does not start
+--------------------
+
+If the program reports an error about the “SUID sandbox”, the file
+chrome-sandbox lacks the permissions from the section above. Just for trying
+it out,
+
+    ./freelook --no-sandbox
+
+works too. This switches off a layer of protection and is not for everyday
+use.
+
+Password
+--------
+
+FreeLook encrypts the password with the system keyring (GNOME Keyring,
+KWallet). If none is running, the password is kept only until the program
+closes and has to be entered again after every start.
+
+Accounts, settings and the log freelook.log are stored under
+~/.config/FreeLook.

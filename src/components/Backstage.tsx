@@ -4,7 +4,8 @@ import { lang, LANGUAGES, setLanguage, t, type Lang } from '../i18n';
 import { Icon } from '../icons';
 import { EMPTY_SIGNATURE, type Settings, type Signature } from '../settings';
 
-type Page = 'info' | 'general' | 'display' | 'signature' | 'attachments' | 'about';
+export type BackstagePage = 'info' | 'general' | 'display' | 'signature' | 'attachments' | 'about';
+type Page = BackstagePage;
 
 const PAGES: { id: Page; label: string }[] = [
   { id: 'info', label: t('Informationen') },
@@ -30,6 +31,10 @@ function Check(props: { label: string; note?: string; checked: boolean; onChange
 /** Die Ansicht hinter dem Reiter „Datei“: Konten, Optionen und Angaben zum Programm. */
 export function Backstage(props: {
   accounts: AccountInfo[];
+  /** Die Seite, die beim Öffnen gezeigt wird. */
+  page: BackstagePage;
+  /** Das Konto, dessen Signatur zuerst gezeigt wird. */
+  accountId: string | null;
   settings: Settings;
   onSettings: (next: Settings) => void;
   onBack: () => void;
@@ -37,9 +42,9 @@ export function Backstage(props: {
   onRemoveAccount: (account: AccountInfo) => void;
 }) {
   const { settings } = props;
-  const [page, setPage] = useState<Page>('info');
+  const [page, setPage] = useState<Page>(props.page);
   const real = props.accounts.filter((a) => !a.demo);
-  const [signatureAccount, setSignatureAccount] = useState(props.accounts[0]?.id || '');
+  const [signatureAccount, setSignatureAccount] = useState(props.accountId || props.accounts[0]?.id || '');
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => props.onSettings({ ...settings, [key]: value });
   const signature: Signature = settings.signatures[signatureAccount] || EMPTY_SIGNATURE;
   const setSignature = (patch: Partial<Signature>) =>
@@ -169,7 +174,7 @@ export function Backstage(props: {
             <p className="backstage-text">{t('FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein europäisches Projekt aus Deutschland. Beiträge und Anregungen sind von überall willkommen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.')}</p>
-            <p className="backstage-text">{t('Version 0.3.0')}</p>
+            <p className="backstage-text">{t('Version 0.3.1')}</p>
           </>
         )}
       </div>

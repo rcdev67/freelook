@@ -18,7 +18,7 @@ Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.3.0)
+## Stand (Version 0.3.1)
 
 **Vorhanden:**
 
@@ -38,7 +38,7 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   oder alle auf einmal speichern, Vorschau für Bilder und Textdateien,
   Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
   dabei ist, Obergrenze für die Größe.
-- **Optionen** (Datei): Sprache, helles oder dunkles Design, Zeilenabstand,
+- **Optionen** (im Menüband unter Start und unter Datei): Sprache, helles oder dunkles Design, Zeilenabstand,
   Vorschauzeile, Bilder aus dem Internet, Signatur je Konto, Anhänge.
 - Bedienung wie im klassischen Outlook: Menüband mit Reitern, Kontextmenüs,
   Mehrfachauswahl mit Strg und Umschalt, die gewohnten Tastenkombinationen
@@ -73,7 +73,8 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 3. Anmeldung über OAuth (Microsoft, Google)
 4. Unterhaltungsansicht, Kategorien, Regeln, Abwesenheitsnotiz, Drucken
 5. Besprechungsanfragen, Offline-Speicher, eigenes Fenster je Nachricht
-6. Pakete für Linux und macOS, signierter Installer, Updates aus der App
+6. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer,
+   Updates aus der App
 7. Weitere Sprachen
 
 ## Installieren
@@ -87,15 +88,23 @@ eine Warnung („Der Computer wurde durch Windows geschützt“), die sich über
 Konten und Einstellungen liegen unter `%APPDATA%\FreeLook` und bleiben bei
 einem Update erhalten. Dort liegt auch das Protokoll `freelook.log`.
 
-Den Installer baut man selbst mit:
+Unter Linux (x86-64): das Archiv `FreeLook-<Version>-linux-x64.tar.gz`
+entpacken und `./freelook` starten. Einrichten, Rechte für die Sandbox und der
+Schlüsselbund stehen in der beiliegenden `LIESMICH.txt`. **Das Linux-Paket ist
+noch auf keinem Linux-Rechner ausprobiert worden.**
+
+Die Pakete baut man selbst mit:
 
 ```
 npm install
-npm run package
+npm run package            (für das System, auf dem gebaut wird)
+npm run package -- linux   (Archiv für Linux, geht auch unter Windows)
 ```
 
-Das Ergebnis liegt unter `release/`: der Ordner `FreeLook-win32-x64` mit dem
-lauffähigen Programm und, wenn Inno Setup 6 installiert ist, der Installer.
+Das Ergebnis liegt unter `release/`: der Programmordner und daraus der
+Installer für Windows (wenn Inno Setup 6 installiert ist) bzw. das Archiv für
+Linux. Für macOS gibt es noch kein Paket; es muss auf einem Mac gebaut und von
+Apple beglaubigt werden.
 
 ## Bauen und starten
 
@@ -116,7 +125,7 @@ das Skript `npm.ps1`, und das sperrt Windows mit der Meldung „Die Ausführung
 von Skripts ist auf diesem System deaktiviert“.
 
 `npm start` baut die App und öffnet sie. Beim ersten Start fragt sie nach einem
-Konto; „Mit Beispieldaten ansehen“ zeigt die Oberfläche ohne Server.
+Konto. Beispieldaten gibt es im Programm nicht.
 
 Für die Arbeit an der Oberfläche genügt der Browser:
 
@@ -149,8 +158,9 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `src/style.css` | Das gesamte Aussehen, hell und dunkel |
 | `src/i18n/` | Sprachen: `en.ts` ist die englische Tabelle, `index.ts` wählt die Sprache |
 | `tools/check-i18n.mjs` | Prüft, ob jeder Text eine englische Fassung hat |
-| `tools/package.mjs` | Baut Programmordner und Installer (`npm run package`) |
+| `tools/package.mjs` | Baut Programmordner, Installer und Linux-Archiv (`npm run package`) |
 | `installer/freelook.iss` | Vorlage des Installers (Inno Setup 6) |
+| `installer/linux/` | Starter-Eintrag und Hinweise für das Linux-Archiv |
 | `tools/make-icon.py` | Erzeugt das Programmsymbol in `build/` |
 | `tools/test-imap.ts` | Prüft die IMAP/SMTP-Anbindung gegen Testserver (`npm run test:imap`) |
 

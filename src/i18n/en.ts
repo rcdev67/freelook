@@ -221,7 +221,6 @@ export const en: Record<string, string> = {
   'Entfernen': 'Remove',
   'Das Konto {email} wird aus FreeLook entfernt. Die Nachrichten auf dem Server bleiben erhalten.':
     'The account {email} will be removed from FreeLook. The messages on the server are kept.',
-  'Mit Beispieldaten ansehen': 'Explore with sample data',
   'Verbindung wird geprüft …': 'Checking connection …',
   'Verbinden': 'Connect',
   'Dies ist die Vorschau im Browser. Ein Konto lässt sich nur in der App einrichten.': 'This is the preview in the browser. An account can only be set up in the app.',
@@ -459,5 +458,9 @@ export const en: Record<string, string> = {
   'Zeigt die Protokolldatei mit den Fehlermeldungen; sie enthält keine Kennwörter und keine Nachrichten.':
     'Shows the log file with the error messages; it contains no passwords and no messages.',
   'Ein Protokoll gibt es nur in der installierten App.': 'A log only exists in the installed app.',
-  'Version 0.3.0': 'Version 0.3.0',
+  'Version 0.3.1': 'Version 0.3.1',
+  'Optionen': 'Options',
+  'Später einrichten': 'Set up later',
+  'Signatur an der Schreibmarke einfügen': 'Insert the signature at the cursor',
+  'Noch keine Signatur hinterlegt – hier legen Sie eine an': 'No signature yet – create one here',
 };

@@ -18,7 +18,7 @@ source code; direction, decisions and responsibility lie with people.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.3.0)
+## Status (version 0.3.1)
 
 **Available:**
 
@@ -37,7 +37,7 @@ Outlook is a trademark of Microsoft Corporation.
   by one or all at once, preview for pictures and text files, a reminder
   before sending when the text mentions an attachment and none is attached, a
   size limit.
-- **Options** (File): language, light or dark theme, spacing, preview line,
+- **Options** (in the ribbon under Home and under File): language, light or dark theme, spacing, preview line,
   pictures from the internet, signature per account, attachments.
 - Handling as in classic Outlook: ribbon with tabs, context menus, multiple
   selection with Ctrl and Shift, the familiar keyboard shortcuts
@@ -72,7 +72,8 @@ Outlook is a trademark of Microsoft Corporation.
 3. Sign-in over OAuth (Microsoft, Google)
 4. Conversation view, categories, rules, out-of-office reply, printing
 5. Meeting requests, offline storage, a separate window per message
-6. Packages for Linux and macOS, a signed installer, updates from within the app
+6. A package for macOS, real Linux packages (AppImage, .deb), a signed
+   installer, updates from within the app
 7. Further languages
 
 ## Install
@@ -85,15 +86,22 @@ confirmed with “More info” → “Run anyway”.
 Accounts and settings are stored under `%APPDATA%\FreeLook` and are kept when
 you update. The log `freelook.log` is there too.
 
-To build the installer yourself:
+On Linux (x86-64): unpack the archive `FreeLook-<version>-linux-x64.tar.gz`
+and start `./freelook`. Setting it up, the permissions for the sandbox and the
+keyring are described in the enclosed `LIESMICH.txt` (German and English).
+**The Linux package has not yet been tried on any Linux machine.**
+
+To build the packages yourself:
 
 ```
 npm install
-npm run package
+npm run package            (for the system you build on)
+npm run package -- linux   (archive for Linux, also works on Windows)
 ```
 
-The result is under `release/`: the folder `FreeLook-win32-x64` with the
-runnable program and, if Inno Setup 6 is installed, the installer.
+The result is under `release/`: the program folder and from it the installer
+for Windows (if Inno Setup 6 is installed) or the archive for Linux. There is
+no package for macOS yet; it has to be built on a Mac and notarised by Apple.
 
 ## Build and run
 
@@ -114,7 +122,7 @@ In PowerShell the command is `npm.cmd start`. A bare `npm` is the script
 disabled on this system”.
 
 `npm start` builds the app and opens it. On first start it asks for an
-account; “Explore with sample data” shows the interface without a server.
+account. The program contains no sample data.
 
 For work on the interface the browser is enough:
 
@@ -147,8 +155,9 @@ npm did not run Electron’s install script. In that case run
 | `src/style.css` | The entire look, light and dark |
 | `src/i18n/` | Languages: `en.ts` is the English table, `index.ts` picks the language |
 | `tools/check-i18n.mjs` | Checks that every text has an English version |
-| `tools/package.mjs` | Builds the program folder and the installer (`npm run package`) |
+| `tools/package.mjs` | Builds the program folder, the installer and the Linux archive (`npm run package`) |
 | `installer/freelook.iss` | Template of the installer (Inno Setup 6) |
+| `installer/linux/` | Launcher entry and notes for the Linux archive |
 | `tools/make-icon.py` | Generates the program icon in `build/` |
 | `tools/test-imap.ts` | Tests the IMAP/SMTP connection against test servers (`npm run test:imap`) |
 

@@ -50,6 +50,12 @@ export function signatureHtml(settings: Settings, accountId: string, kind: 'new'
   return `<p><br></p><div class="signature">${lines}</div>`;
 }
 
+/** Die Signatur eines Kontos als HTML, unabhängig davon, wo sie von selbst eingefügt wird. */
+export function signatureBlock(settings: Settings, accountId: string): string {
+  const text = settings.signatures[accountId]?.text.trim();
+  return text ? `<div class="signature">${text.split(/\r?\n/).map(escapeHtml).join('<br>')}</div>` : '';
+}
+
 const ATTACHMENT_WORDS = /\b(anhang|anh(ä|ae)nge|anbei|angeh(ä|ae)ngt|angef(ü|ue)gt|beigef(ü|ue)gt|beiliegend|anlage|attached|attachment|attachments|enclosed)\b/i;
 
 /** Erwähnt der selbst geschriebene Teil einer Nachricht einen Anhang? */

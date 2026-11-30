@@ -5,7 +5,7 @@ import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, Messag
 import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
 import { Compose, type ComposeInit } from './components/Compose';
 import { AccountDialog } from './components/Account';
-import { Backstage } from './components/Backstage';
+import { Backstage, type BackstagePage } from './components/Backstage';
 import { ConfirmDialog, ContextMenu, Modal, PromptDialog, type MenuItem } from './components/Dialogs';
 import { FolderPane, type FolderRef } from './components/FolderPane';
 import { MessageList } from './components/MessageList';
@@ -14,7 +14,7 @@ import { ReadingPane } from './components/ReadingPane';
 import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
 import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
 import { Icon, type IconName } from './icons';
-import { DEFAULT_SETTINGS, signatureHtml, withDefaults, type Settings } from './settings';
+import { DEFAULT_SETTINGS, signatureBlock, signatureHtml, withDefaults, type Settings } from './settings';
 import {
   childrenOf, escapeHtml, folderName, formatAddress, formatAddresses, formatLong, sanitize, stripRemoteImages,
   textToHtml, uid, useStored,
@@ -105,7 +105,7 @@ export function App() {
   const [messageLoading, setMessageLoading] = useState(false);
   const [module, setModule] = useState<Module>('mail');
   const [tab, setTab] = useState('home');
-  const [backstage, setBackstage] = useState(false);
+  const [backstage, setBackstage] = useState<BackstagePage | null>(null);
   const [compose, setCompose] = useState<ComposeInit | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -545,7 +545,7 @@ export function App() {
     await backend.addAccount(input);
     enableDemo(false);
     setDialog(null);
-    setBackstage(false);
+    setBackstage(null);
     setCurrent(null);
     await loadAccounts();
   };
@@ -564,7 +564,7 @@ export function App() {
   const switchModule = (next: Module) => {
     setModule(next);
     setTab('home');
-    setBackstage(false);
+    setBackstage(null);
     setSearchInput(next === 'mail' ? search : '');
   };
 
@@ -631,7 +631,7 @@ export function App() {
       buttons: [
         { id: 'shortcuts', label: t('Tasten-\nkombinationen'), icon: 'list', large: true, onClick: () => setDialog({ kind: 'shortcuts' }) },
         { id: 'log', label: t('Protokoll\nanzeigen'), icon: 'file', large: true, title: t('Zeigt die Protokolldatei mit den Fehlermeldungen; sie enthält keine Kennwörter und keine Nachrichten.'), onClick: () => backend.openLog().catch(fail) },
-        { id: 'about', label: t('Über\nFreeLook'), icon: 'info', large: true, onClick: () => setBackstage(true) },
+        { id: 'about', label: t('Über\nFreeLook'), icon: 'info', large: true, onClick: () => setBackstage('about') },
       ],
     }];
     if (tab === 'help') return help;
@@ -740,11 +740,19 @@ export function App() {
           { id: 'filter', label: filter === 'unread' ? t('Alle anzeigen') : t('Nur ungelesene'), icon: 'filter', active: filter === 'unread', onClick: () => setFilter(filter === 'unread' ? 'all' : 'unread') },
         ],
       },
+      {
+        label: t('Optionen'),
+        buttons: [
+          { id: 'optDisplay', label: t('Anzeige'), icon: 'settings', onClick: () => setBackstage('display') },
+          { id: 'optSignature', label: t('Signatur'), icon: 'pencil', onClick: () => setBackstage('signature') },
+          { id: 'optAttachments', label: t('Anhänge'), icon: 'attach', onClick: () => setBackstage('attachments') },
+        ],
+      },
       { label: t('Senden/Empfangen'), buttons: [{ id: 'sync', label: t('Alle Ordner\nsenden/empfangen'), icon: 'sync', large: true, tone: 'blue', onClick: () => void sendReceive() }] },
     ];
     // Die Aktionen lesen den aktuellen Zustand; neu berechnet wird bei jeder Änderung, die eine Schaltfläche betrifft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [module, tab, selected, items, message, folder, accountId, filter, reading, showFolders, calendarView, calendarDate, taskFilter, contactId, contacts, accounts]);
+  }, [module, tab, selected, items, message, folder, accountId, filter, reading, showFolders, calendarView, calendarDate, taskFilter, contactId, contacts, accounts, settings]);
 
   // ---- Darstellung --------------------------------------------------------
   const moduleLabel = MODULES.find((m) => m.id === module)!.label;
@@ -817,7 +825,7 @@ export function App() {
         tabs={tabs}
         tab={tab}
         groups={groups}
-        onTab={(id) => (id === 'file' ? setBackstage(true) : setTab(id))}
+        onTab={(id) => (id === 'file' ? setBackstage('info') : setTab(id))}
       />
 
       <div className="workspace">
@@ -957,9 +965,11 @@ export function App() {
       {backstage && (
         <Backstage
           accounts={accounts}
+          page={backstage}
+          accountId={accountId}
           settings={settings}
           onSettings={setSettings}
-          onBack={() => setBackstage(false)}
+          onBack={() => setBackstage(null)}
           onAddAccount={() => setDialog({ kind: 'account' })}
           onRemoveAccount={removeAccount}
         />
@@ -973,6 +983,8 @@ export function App() {
           contacts={contacts}
           maxAttachMb={settings.maxAttachMb}
           attachReminder={settings.attachReminder}
+          signature={signatureBlock(settings, compose.accountId)}
+          onEditSignature={() => setBackstage('signature')}
           onSend={sendDraft}
           onSaveDraft={saveDraft}
           onUpload={async (file) => backend.uploadAttachment(compose.accountId, file.name, file.type || 'application/octet-stream', await file.arrayBuffer())}
@@ -986,7 +998,6 @@ export function App() {
         <AccountDialog
           first={booted && accounts.length === 0}
           onAdd={addAccount}
-          onDemo={inApp && accounts.length === 0 ? () => { enableDemo(true); setDialog(null); loadAccounts().catch(fail); } : undefined}
           onClose={() => setDialog(null)}
         />
       )}
