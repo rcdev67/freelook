@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { CalEvent } from '../backend/types';
 import { Icon } from '../icons';
@@ -7,15 +8,20 @@ import { Modal } from './Dialogs';
 export type CalendarViewMode = 'day' | 'workweek' | 'week' | 'month';
 
 export const CATEGORIES: Record<string, { label: string; color: string }> = {
-  blue: { label: 'Blaue Kategorie', color: '#0f6cbd' },
-  green: { label: 'Grüne Kategorie', color: '#498205' },
-  orange: { label: 'Orange Kategorie', color: '#ca5010' },
-  red: { label: 'Rote Kategorie', color: '#c50f1f' },
-  purple: { label: 'Lila Kategorie', color: '#8764b8' },
+  blue: { label: t('Blaue Kategorie'), color: '#0f6cbd' },
+  green: { label: t('Grüne Kategorie'), color: '#498205' },
+  orange: { label: t('Orange Kategorie'), color: '#ca5010' },
+  red: { label: t('Rote Kategorie'), color: '#c50f1f' },
+  purple: { label: t('Lila Kategorie'), color: '#8764b8' },
 };
 
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+// Monats- und Tagesnamen liefert das System in der Sprache der Oberfläche.
+const monthYear = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
+const fullDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+const dayMonth = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+/** Montag bis Sonntag; der 1. Januar 2024 war ein Montag. */
+const DAYS = Array.from({ length: 7 }, (_, i) => weekday.format(new Date(2024, 0, 1 + i)));
 const HOUR = 48;
 
 export function newEvent(start: Date, allDay = false): CalEvent {
@@ -23,7 +29,7 @@ export function newEvent(start: Date, allDay = false): CalEvent {
   return { id: '', title: '', start: start.toISOString(), end: end.toISOString(), allDay, location: '', notes: '', category: 'blue' };
 }
 
-/** Die naechste halbe Stunde ab jetzt, am gewaehlten Tag. */
+/** Die nächste halbe Stunde ab jetzt, am gewählten Tag. */
 export function nextSlot(day: Date): Date {
   const now = new Date();
   const d = startOfDay(day);
@@ -39,13 +45,11 @@ export function stepDate(date: Date, view: CalendarViewMode, direction: number):
 }
 
 export function rangeTitle(date: Date, view: CalendarViewMode): string {
-  if (view === 'month') return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
-  if (view === 'day') return `${date.getDate()}. ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  if (view === 'month') return monthYear.format(date);
+  if (view === 'day') return fullDate.format(date);
   const from = startOfWeek(date);
   const to = addDays(from, view === 'workweek' ? 4 : 6);
-  return from.getMonth() === to.getMonth()
-    ? `${from.getDate()}. – ${to.getDate()}. ${MONTHS[to.getMonth()]} ${to.getFullYear()}`
-    : `${from.getDate()}. ${MONTHS[from.getMonth()]} – ${to.getDate()}. ${MONTHS[to.getMonth()]} ${to.getFullYear()}`;
+  return fullDate.formatRange(from, to);
 }
 
 export function MiniCalendar(props: { date: Date; events: CalEvent[]; onPick: (date: Date) => void }) {
@@ -57,7 +61,7 @@ export function MiniCalendar(props: { date: Date; events: CalEvent[]; onPick: (d
     <div className="mini-calendar">
       <div className="mini-head">
         <button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><Icon name="chevronLeft" size={12} /></button>
-        <span>{MONTHS[month.getMonth()]} {month.getFullYear()}</span>
+        <span>{monthYear.format(month)}</span>
         <button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><Icon name="chevronRight" size={12} /></button>
       </div>
       <div className="mini-grid">
@@ -81,7 +85,7 @@ function Chip({ event, onOpen, showTime }: { event: CalEvent; onOpen: () => void
   return (
     <button className="event-chip" style={{ borderLeftColor: color, background: color + '26' }} onClick={(e) => { e.stopPropagation(); onOpen(); }} title={event.title}>
       {showTime && !event.allDay && <span className="event-time">{formatTime(new Date(event.start))} </span>}
-      {event.title || '(Kein Betreff)'}
+      {event.title || t('(Kein Betreff)')}
     </button>
   );
 }
@@ -102,9 +106,9 @@ function MonthView(props: { date: Date; events: CalEvent[]; onOpen: (e: CalEvent
               onClick={() => props.onPick(day)}
               onDoubleClick={() => props.onCreate(day, true)}
             >
-              <div className="month-date">{day.getDate() === 1 ? `${day.getDate()}. ${MONTHS[day.getMonth()].slice(0, 3)}` : day.getDate()}</div>
+              <div className="month-date">{day.getDate() === 1 ? dayMonth.format(day) : day.getDate()}</div>
               {events.slice(0, 3).map((e) => <Chip key={e.id} event={e} showTime onOpen={() => props.onOpen(e)} />)}
-              {events.length > 3 && <div className="month-more">+{events.length - 3} weitere</div>}
+              {events.length > 3 && <div className="month-more">{t('+{count} weitere', { count: events.length - 3 })}</div>}
             </div>
           );
         })}
@@ -113,7 +117,7 @@ function MonthView(props: { date: Date; events: CalEvent[]; onOpen: (e: CalEvent
   );
 }
 
-/** Verteilt sich ueberschneidende Termine eines Tages auf Spalten nebeneinander. */
+/** Verteilt sich überschneidende Termine eines Tages auf Spalten nebeneinander. */
 function layout(events: CalEvent[]): { event: CalEvent; column: number; columns: number }[] {
   const sorted = [...events].sort((a, b) => a.start.localeCompare(b.start));
   const ends: number[] = [];
@@ -186,7 +190,7 @@ function WeekView(props: { days: Date[]; events: CalEvent[]; onOpen: (e: CalEven
                     onClick={(e) => { e.stopPropagation(); props.onOpen(event); }}
                     onDoubleClick={(e) => e.stopPropagation()}
                   >
-                    <b>{event.title || '(Kein Betreff)'}</b>
+                    <b>{event.title || t('(Kein Betreff)')}</b>
                     {event.location && <span>{event.location}</span>}
                   </button>
                 );
@@ -212,9 +216,9 @@ export function CalendarView(props: {
   return (
     <div className="calendar">
       <div className="calendar-bar">
-        <button className="button" onClick={() => props.onDate(new Date())}>Heute</button>
-        <button className="icon-button" onClick={() => props.onDate(stepDate(date, view, -1))} title="Zurück"><Icon name="chevronLeft" size={16} /></button>
-        <button className="icon-button" onClick={() => props.onDate(stepDate(date, view, 1))} title="Weiter"><Icon name="chevronRight" size={16} /></button>
+        <button className="button" onClick={() => props.onDate(new Date())}>{t('Heute')}</button>
+        <button className="icon-button" onClick={() => props.onDate(stepDate(date, view, -1))} title={t('Zurück')}><Icon name="chevronLeft" size={16} /></button>
+        <button className="icon-button" onClick={() => props.onDate(stepDate(date, view, 1))} title={t('Weiter')}><Icon name="chevronRight" size={16} /></button>
         <span className="calendar-title">{rangeTitle(date, view)}</span>
       </div>
       {view === 'month' ? (
@@ -254,36 +258,36 @@ export function EventDialog(props: { event: CalEvent; onSave: (event: CalEvent) 
 
   return (
     <Modal
-      title={isNew ? 'Neuer Termin' : 'Termin'}
+      title={isNew ? t('Neuer Termin') : t('Termin')}
       width={520}
       onClose={props.onClose}
       footer={
         <>
-          {!isNew && <button className="button is-left" onClick={() => props.onDelete(form.id)}><Icon name="trash" size={14} /> Löschen</button>}
-          <button className="button is-primary" onClick={save} disabled={!valid}>Speichern &amp; schließen</button>
-          <button className="button" onClick={props.onClose}>Abbrechen</button>
+          {!isNew && <button className="button is-left" onClick={() => props.onDelete(form.id)}><Icon name="trash" size={14} /> {t('Löschen')}</button>}
+          <button className="button is-primary" onClick={save} disabled={!valid}>{t('Speichern & schließen')}</button>
+          <button className="button" onClick={props.onClose}>{t('Abbrechen')}</button>
         </>
       }
     >
-      <label className="field"><span>Betreff</span><input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} /></label>
-      <label className="field"><span>Ort</span><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></label>
+      <label className="field"><span>{t('Betreff')}</span><input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} /></label>
+      <label className="field"><span>{t('Ort')}</span><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></label>
       <label className="field">
-        <span>Beginn</span>
+        <span>{t('Beginn')}</span>
         <input type={form.allDay ? 'date' : 'datetime-local'} value={toInputValue(start, !form.allDay)} onChange={setDate('start')} />
       </label>
       <label className="field">
-        <span>Ende</span>
+        <span>{t('Ende')}</span>
         <input type={form.allDay ? 'date' : 'datetime-local'} value={toInputValue(end, !form.allDay)} onChange={setDate('end')} />
       </label>
-      <label className="field is-check"><input type="checkbox" checked={form.allDay} onChange={(e) => setForm({ ...form, allDay: e.target.checked })} /><span>Ganztägig</span></label>
+      <label className="field is-check"><input type="checkbox" checked={form.allDay} onChange={(e) => setForm({ ...form, allDay: e.target.checked })} /><span>{t('Ganztägig')}</span></label>
       <label className="field">
-        <span>Kategorie</span>
+        <span>{t('Kategorie')}</span>
         <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
           {Object.entries(CATEGORIES).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
         </select>
       </label>
-      <label className="field is-top"><span>Notizen</span><textarea rows={5} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
-      {!valid && <p className="modal-error">Das Ende liegt vor dem Beginn.</p>}
+      <label className="field is-top"><span>{t('Notizen')}</span><textarea rows={5} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+      {!valid && <p className="modal-error">{t('Das Ende liegt vor dem Beginn.')}</p>}
     </Modal>
   );
 }

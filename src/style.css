@@ -273,6 +273,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .backstage-card-title { font-size: 15px; font-weight: 600; }
 .backstage-card-text { color: var(--text-soft); margin-top: 2px; }
 .backstage-add { margin-top: 10px; }
+.backstage-field { max-width: 420px; margin-bottom: 14px; }
 .backstage-text { max-width: 640px; line-height: 1.55; color: var(--text-soft); font-size: 14px; }
 
 /* ---- Verfassen ---------------------------------------------------------- */

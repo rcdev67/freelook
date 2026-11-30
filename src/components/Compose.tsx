@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { AccountInfo, Attachment, Contact, Draft } from '../backend/types';
 import { Icon, type IconName } from '../icons';
@@ -20,7 +21,7 @@ export interface ComposeInit {
   draftId?: string;
 }
 
-/** Empfaengerzeile mit Vorschlaegen aus den Kontakten fuer den zuletzt getippten Eintrag. */
+/** Empfängerzeile mit Vorschlägen aus den Kontakten für den zuletzt getippten Eintrag. */
 function AddressField(props: { label: string; value: string; contacts: Contact[]; autoFocus?: boolean; onChange: (value: string) => void }) {
   const [focused, setFocused] = useState(false);
   const cut = Math.max(props.value.lastIndexOf(';'), props.value.lastIndexOf(',')) + 1;
@@ -65,12 +66,12 @@ function AddressField(props: { label: string; value: string; contacts: Contact[]
 }
 
 const FORMATS: { icon?: IconName; text?: string; command: string; title: string; style?: React.CSSProperties }[] = [
-  { text: 'F', command: 'bold', title: 'Fett (Strg+Umschalt+F)', style: { fontWeight: 700 } },
-  { text: 'K', command: 'italic', title: 'Kursiv (Strg+Umschalt+K)', style: { fontStyle: 'italic' } },
-  { text: 'U', command: 'underline', title: 'Unterstrichen (Strg+U)', style: { textDecoration: 'underline' } },
-  { icon: 'list', command: 'insertUnorderedList', title: 'Aufzählungszeichen' },
-  { text: '1.', command: 'insertOrderedList', title: 'Nummerierung' },
-  { icon: 'undo', command: 'undo', title: 'Rückgängig (Strg+Z)' },
+  { text: t('F'), command: 'bold', title: t('Fett (Strg+B)'), style: { fontWeight: 700 } },
+  { text: t('K'), command: 'italic', title: t('Kursiv (Strg+I)'), style: { fontStyle: 'italic' } },
+  { text: t('U'), command: 'underline', title: t('Unterstrichen (Strg+U)'), style: { textDecoration: 'underline' } },
+  { icon: 'list', command: 'insertUnorderedList', title: t('Aufzählungszeichen') },
+  { text: '1.', command: 'insertOrderedList', title: t('Nummerierung') },
+  { icon: 'undo', command: 'undo', title: t('Rückgängig (Strg+Z)') },
 ];
 
 export function Compose(props: {
@@ -99,7 +100,7 @@ export function Compose(props: {
   const editor = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
 
-  // Der Inhalt wird genau einmal eingesetzt; danach gehoert er dem Bearbeitungsfeld.
+  // Der Inhalt wird genau einmal eingesetzt; danach gehört er dem Bearbeitungsfeld.
   useEffect(() => {
     if (editor.current) editor.current.innerHTML = init.html;
     if (init.to) editor.current?.focus();
@@ -131,13 +132,13 @@ export function Compose(props: {
     if (busy) return;
     const draft = build();
     const recipients = [...draft.to, ...draft.cc, ...draft.bcc];
-    if (!recipients.length) return setError('Geben Sie mindestens einen Empfänger an.');
+    if (!recipients.length) return setError(t('Geben Sie mindestens einen Empfänger an.'));
     const invalid = recipients.find((a) => !validEmail(a.email));
-    if (invalid) return setError(`„${invalid.email}“ ist keine gültige E-Mail-Adresse.`);
+    if (invalid) return setError(t('„{email}“ ist keine gültige E-Mail-Adresse.', { email: invalid.email }));
     if (!subject.trim() && !ignoreSubject) return setAsking('subject');
     setAsking(null);
     setError('');
-    setBusy('Wird gesendet …');
+    setBusy(t('Wird gesendet …'));
     try {
       await props.onSend(draft);
       props.onClose();
@@ -149,7 +150,7 @@ export function Compose(props: {
 
   const save = async (thenClose: boolean) => {
     if (busy) return;
-    setBusy('Wird gespeichert …');
+    setBusy(t('Wird gespeichert …'));
     setError('');
     try {
       setDraftId(await props.onSaveDraft(build()));
@@ -167,7 +168,7 @@ export function Compose(props: {
 
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    setBusy('Anlage wird hochgeladen …');
+    setBusy(t('Anlage wird hochgeladen …'));
     setError('');
     try {
       for (const file of Array.from(files)) {
@@ -208,11 +209,11 @@ export function Compose(props: {
         }}
       >
         <div className="compose-title">
-          <span>{subject.trim() || init.title} – Nachricht (HTML)</span>
-          <button className="icon-button" onClick={() => setMaximized((m) => !m)} title={maximized ? 'Verkleinern' : 'Maximieren'}>
+          <span>{t('{title} – Nachricht (HTML)', { title: subject.trim() || init.title })}</span>
+          <button className="icon-button" onClick={() => setMaximized((m) => !m)} title={maximized ? t('Verkleinern') : t('Maximieren')}>
             <Icon name={maximized ? 'chevronDown' : 'file'} size={13} />
           </button>
-          <button className="icon-button" onClick={close} title="Schließen"><Icon name="close" size={14} /></button>
+          <button className="icon-button" onClick={close} title={t('Schließen')}><Icon name="close" size={14} /></button>
         </div>
 
         <div className="compose-toolbar">
@@ -222,46 +223,46 @@ export function Compose(props: {
             </button>
           ))}
           <span className="tool-separator" />
-          <button className="tool is-wide" onClick={() => filePicker.current?.click()} title="Datei anfügen">
-            <Icon name="attach" size={15} /> Datei anfügen
+          <button className="tool is-wide" onClick={() => filePicker.current?.click()} title={t('Datei anfügen')}>
+            <Icon name="attach" size={15} /> {t('Datei anfügen')}
           </button>
-          <button className={`tool is-wide${importance === 'high' ? ' is-active' : ''}`} onClick={() => change(setImportance)(importance === 'high' ? 'normal' : 'high')} title="Wichtigkeit: hoch">
-            <Icon name="important" size={15} className="tone-red" /> Wichtigkeit: hoch
+          <button className={`tool is-wide${importance === 'high' ? ' is-active' : ''}`} onClick={() => change(setImportance)(importance === 'high' ? 'normal' : 'high')} title={t('Wichtigkeit: hoch')}>
+            <Icon name="important" size={15} className="tone-red" /> {t('Wichtigkeit: hoch')}
           </button>
-          <button className={`tool is-wide${importance === 'low' ? ' is-active' : ''}`} onClick={() => change(setImportance)(importance === 'low' ? 'normal' : 'low')} title="Wichtigkeit: niedrig">
-            <Icon name="down" size={15} className="tone-blue" /> Wichtigkeit: niedrig
+          <button className={`tool is-wide${importance === 'low' ? ' is-active' : ''}`} onClick={() => change(setImportance)(importance === 'low' ? 'normal' : 'low')} title={t('Wichtigkeit: niedrig')}>
+            <Icon name="down" size={15} className="tone-blue" /> {t('Wichtigkeit: niedrig')}
           </button>
           <span className="tool-separator" />
-          <button className="tool is-wide" onClick={() => void save(false)} title="Entwurf speichern (Strg+S)">Speichern</button>
-          {!showBcc && <button className="tool is-wide" onClick={() => setShowBcc(true)}>Bcc</button>}
+          <button className="tool is-wide" onClick={() => void save(false)} title={t('Entwurf speichern (Strg+S)')}>{t('Speichern')}</button>
+          {!showBcc && <button className="tool is-wide" onClick={() => setShowBcc(true)}>{t('Bcc')}</button>}
           <input ref={filePicker} type="file" multiple hidden onChange={(e) => void addFiles(e.target.files)} />
         </div>
 
         <div className="compose-head">
-          <button className="send-button" onClick={() => void send()} disabled={!!busy} title="Senden (Strg+Eingabe)">
+          <button className="send-button" onClick={() => void send()} disabled={!!busy} title={t('Senden (Strg+Eingabe)')}>
             <Icon name="send" size={26} />
-            <span>Senden</span>
+            <span>{t('Senden')}</span>
           </button>
           <div className="compose-fields">
             <div className="compose-row">
-              <span className="compose-label">Von</span>
+              <span className="compose-label">{t('Von')}</span>
               <div className="compose-input is-static">{props.account.name ? `${props.account.name} <${props.account.email}>` : props.account.email}</div>
             </div>
-            <AddressField label="An" value={to} contacts={props.contacts} autoFocus={!init.to} onChange={change(setTo)} />
-            <AddressField label="Cc" value={cc} contacts={props.contacts} onChange={change(setCc)} />
-            {showBcc && <AddressField label="Bcc" value={bcc} contacts={props.contacts} onChange={change(setBcc)} />}
+            <AddressField label={t('An')} value={to} contacts={props.contacts} autoFocus={!init.to} onChange={change(setTo)} />
+            <AddressField label={t('Cc')} value={cc} contacts={props.contacts} onChange={change(setCc)} />
+            {showBcc && <AddressField label={t('Bcc')} value={bcc} contacts={props.contacts} onChange={change(setBcc)} />}
             <div className="compose-row">
-              <span className="compose-label">Betreff</span>
+              <span className="compose-label">{t('Betreff')}</span>
               <div className="compose-input"><input value={subject} onChange={(e) => change(setSubject)(e.target.value)} /></div>
             </div>
             {attachments.length > 0 && (
               <div className="compose-row">
-                <span className="compose-label">Angefügt</span>
+                <span className="compose-label">{t('Angefügt')}</span>
                 <div className="compose-attachments">
                   {attachments.map((a, i) => (
                     <span className="compose-attachment" key={a.blobId + i}>
                       <Icon name="file" size={13} /> {a.name} <i>({formatSize(a.size)})</i>
-                      <button title="Anlage entfernen" onClick={() => change(setAttachments)(attachments.filter((_, j) => j !== i))}><Icon name="close" size={11} /></button>
+                      <button title={t('Anlage entfernen')} onClick={() => change(setAttachments)(attachments.filter((_, j) => j !== i))}><Icon name="close" size={11} /></button>
                     </span>
                   ))}
                 </div>
@@ -273,16 +274,16 @@ export function Compose(props: {
         {(error || busy) && <div className={`compose-notice${error ? ' is-error' : ''}`}>{error || busy}</div>}
         {asking && (
           <div className="compose-notice is-question">
-            <span>{asking === 'close' ? 'Möchten Sie die Änderungen an dieser Nachricht speichern?' : 'Möchten Sie diese Nachricht ohne Betreff senden?'}</span>
+            <span>{asking === 'close' ? t('Möchten Sie die Änderungen an dieser Nachricht speichern?') : t('Möchten Sie diese Nachricht ohne Betreff senden?')}</span>
             {asking === 'close' ? (
               <>
-                <button className="button is-primary" onClick={() => void save(true)}>Ja</button>
-                <button className="button" onClick={props.onClose}>Nein</button>
+                <button className="button is-primary" onClick={() => void save(true)}>{t('Ja')}</button>
+                <button className="button" onClick={props.onClose}>{t('Nein')}</button>
               </>
             ) : (
-              <button className="button is-primary" onClick={() => void send(true)}>Trotzdem senden</button>
+              <button className="button is-primary" onClick={() => void send(true)}>{t('Trotzdem senden')}</button>
             )}
-            <button className="button" onClick={() => setAsking(null)}>Abbrechen</button>
+            <button className="button" onClick={() => setAsking(null)}>{t('Abbrechen')}</button>
           </div>
         )}
 

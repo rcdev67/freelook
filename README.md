@@ -1,10 +1,16 @@
 # FreeLook
 
+**Deutsch** · [English](README.en.md)
+
 Ein freier Mail-Client mit dem Aufbau und der Bedienung des klassischen
 Outlook: Menüband, Ordnerbereich, Nachrichtenliste, Lesebereich, dazu Kalender,
 Personen und Aufgaben. Gedacht als Alternative für alle, die einen eigenen
 Mailserver betreiben – in erster Linie [Stalwart](https://stalw.art) – und
 dafür einen Client suchen, der sich wie Outlook anfühlt.
+
+FreeLook ist ein europäisches Projekt aus Deutschland. Es ist offen für
+Beiträge, Anregungen und Hilfe von überall – entwickelt, entschieden und
+verantwortet wird es in Europa.
 
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
@@ -25,6 +31,8 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - Kalender (Tag, Arbeitswoche, Woche, Monat), Personen und Aufgaben – bisher
   **nur lokal auf diesem Rechner** gespeichert.
 - Bilder aus dem Internet werden in Nachrichten erst nach Freigabe geladen.
+- Oberfläche auf Deutsch und Englisch, umschaltbar unter Datei → Optionen.
+  Beim ersten Start gilt die Sprache des Systems.
 
 **Noch nicht geprüft:** Die JMAP-Anbindung ist nach RFC 8620/8621 geschrieben,
 lief aber noch gegen keinen echten Server. Geprüft sind die Oberfläche (mit
@@ -38,7 +46,8 @@ Hauptprozess. Der erste Test gegen Stalwart steht aus.
 3. IMAP/SMTP als zweite Anbindung für andere Server
 4. Unterhaltungsansicht, Kategorien, Regeln, Signaturen, Abwesenheitsnotiz
 5. Besprechungsanfragen, Offline-Speicher, eigenes Fenster je Nachricht
-6. Installer für Windows, Pakete für Linux und macOS; englische Oberfläche
+6. Installer für Windows, Pakete für Linux und macOS
+7. Weitere Sprachen
 
 ## Bauen und starten
 
@@ -86,10 +95,46 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `src/components/` | Menüband, Ordnerbereich, Nachrichtenliste, Lesebereich, Verfassen, Kalender, Personen, Aufgaben |
 | `src/App.tsx` | Zustand, Aktionen, Tastatur, Zusammenbau |
 | `src/style.css` | Das gesamte Aussehen |
+| `src/i18n/` | Sprachen: `en.ts` ist die englische Tabelle, `index.ts` wählt die Sprache |
+| `tools/check-i18n.mjs` | Prüft, ob jeder Text eine englische Fassung hat |
 
 Die Oberfläche spricht ausschließlich mit der Schnittstelle `Backend`. Eine
 weitere Anbindung (IMAP/SMTP) wird im Hauptprozess neben `jmap.ts` gestellt und
 erfüllt dieselben Aufrufe; die Oberfläche bleibt davon unberührt.
+
+## Sprachen
+
+Deutsch ist die Ausgangssprache, Englisch die Übersetzung. Im Quelltext steht
+jeder Text der Oberfläche deutsch in `t('…')`; der deutsche Text ist zugleich
+der Schlüssel, unter dem `src/i18n/en.ts` die englische Fassung führt.
+Platzhalter stehen in geschweiften Klammern: `t('Elemente: {count}', { count })`.
+
+`npm run check:i18n` sucht alle diese Aufrufe und bricht ab, wenn einem die
+englische Fassung fehlt oder die Platzhalter nicht übereinstimmen. Die Prüfung
+läuft bei jedem `npm run build` mit.
+
+Die englischen Begriffe folgen dem englischen Outlook (Inbox, Sent Items,
+Reply All), damit Umsteiger sie wiedererkennen. Datum, Uhrzeit, Monats- und
+Tagesnamen kommen vom System und brauchen keine Tabelle.
+
+Eine weitere Sprache braucht eine eigene Tabelle neben `en.ts`, einen Eintrag
+in `LANGUAGES` (`src/i18n/translate.ts`) und die Auswahl in `translate()`.
+
+## Mitarbeit
+
+Beiträge sind willkommen, gleich woher. Damit das Projekt einheitlich bleibt:
+
+- Kommentare, Dokumentation und Commit-Nachrichten sind deutsch, in ganzen
+  Sätzen und **mit Umlauten** (ä, ö, ü, ß – nie ae, oe, ue, ss). Eine
+  Commit-Nachricht sagt, warum etwas geändert wurde.
+- Bezeichner und Dateinamen sind englisch und ohne Umlaute.
+- Jeder Text, den ein Nutzer sieht, steht in `t('…')` und hat eine englische
+  Fassung in `src/i18n/en.ts`.
+- Diese README gibt es deutsch und englisch (`README.en.md`). Wer die eine
+  ändert, zieht die andere nach.
+- Quelltext ist UTF-8 ohne BOM mit Unix-Zeilenenden; nur `*.cmd` hat
+  Windows-Zeilenenden und bleibt ohne Umlaute, weil `cmd.exe` sie anders
+  kodiert.
 
 ## Entscheidungen
 
@@ -114,9 +159,10 @@ Getroffen am 30.11.2026.
 - **Fremdes HTML läuft nie im Dokument der App.** Der Lesebereich ist ein
   Rahmen ohne Skripte mit eigener Inhaltsrichtlinie. Wo ein Zitat doch in die
   App gelangt (Antworten), wird es vorher mit DOMPurify bereinigt.
-- **Bezeichner und Dateinamen sind englisch**, weil das Projekt offen ist und
-  Fremde mitarbeiten sollen. Kommentare, Dokumentation und die Oberfläche sind
-  deutsch.
+- **Ein europäisches Projekt aus Deutschland.** Deutsch ist die
+  Ausgangssprache von Oberfläche, Kommentaren und Dokumentation; Englisch ist
+  die Übersetzung. Bezeichner und Dateinamen sind englisch, damit jeder
+  mitarbeiten kann.
 
 ## Lizenz
 

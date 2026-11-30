@@ -2,17 +2,18 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } from 'e
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setLang, t } from './i18n';
 import { JmapClient, normalizeUrl } from './jmap';
 import type { AccountInfo, Attachment, Draft, ListOptions, NewAccount } from '../src/backend/types';
 
 interface StoredAccount extends AccountInfo {
-  /** Kennwort, mit dem Schluesselspeicher des Betriebssystems verschluesselt (Base64). */
+  /** Kennwort, mit dem Schlüsselspeicher des Betriebssystems verschlüsselt (Base64). */
   secret: string | null;
 }
 
 let win: BrowserWindow | null = null;
 const clients = new Map<string, JmapClient>();
-/** Kennwoerter, die sich auf diesem System nicht verschluesselt ablegen lassen, gelten nur bis zum Beenden. */
+/** Kennwörter, die sich auf diesem System nicht verschlüsselt ablegen lassen, gelten nur bis zum Beenden. */
 const sessionPasswords = new Map<string, string>();
 
 const file = (name: string) => path.join(app.getPath('userData'), name);
@@ -28,7 +29,7 @@ function readJson<T>(name: string, fallback: T): T {
 function writeJson(name: string, value: unknown): void {
   const target = file(name);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  // Erst daneben schreiben, dann umbenennen: ein Absturz hinterlaesst keine halbe Datei.
+  // Erst daneben schreiben, dann umbenennen: ein Absturz hinterlässt keine halbe Datei.
   fs.writeFileSync(target + '.neu', JSON.stringify(value, null, 2), 'utf8');
   fs.renameSync(target + '.neu', target);
 }
@@ -42,22 +43,26 @@ function passwordOf(account: StoredAccount): string {
   if (account.secret && safeStorage.isEncryptionAvailable()) {
     return safeStorage.decryptString(Buffer.from(account.secret, 'base64'));
   }
-  throw new Error(`Für das Konto ${account.email} ist kein Kennwort gespeichert. Bitte das Konto neu hinzufügen.`);
+  throw new Error(t('Für das Konto {email} ist kein Kennwort gespeichert. Bitte das Konto neu hinzufügen.', { email: account.email }));
 }
 
 function client(accountId: string): JmapClient {
   const existing = clients.get(accountId);
   if (existing) return existing;
   const account = loadAccounts().find((a) => a.id === accountId);
-  if (!account) throw new Error('Dieses Konto gibt es nicht mehr.');
+  if (!account) throw new Error(t('Dieses Konto gibt es nicht mehr.'));
   const created = new JmapClient(account.serverUrl, account.username, passwordOf(account), account.email, account.name);
   clients.set(accountId, created);
   return created;
 }
 
-// Alles, was die Oberflaeche aufrufen darf. Die Namen entsprechen der
+// Alles, was die Oberfläche aufrufen darf. Die Namen entsprechen der
 // Schnittstelle Backend in src/backend/types.ts.
 const api: Record<string, (...args: any[]) => Promise<unknown>> = {
+  async setLanguage(lang: 'de' | 'en') {
+    setLang(lang);
+  },
+
   async accounts() {
     return loadAccounts().map(publicInfo);
   },
@@ -111,7 +116,7 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     if (!win) return;
     const safeName = path.basename(attachment.name || 'anhang').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
     const choice = await dialog.showSaveDialog(win, {
-      title: 'Anlage speichern',
+      title: t('Anlage speichern'),
       defaultPath: path.join(app.getPath('downloads'), safeName),
     });
     if (choice.canceled || !choice.filePath) return;
@@ -153,8 +158,8 @@ function createWindow(): void {
     },
   });
 
-  // Nachrichten koennen Verweise enthalten. Keiner davon darf das Fenster
-  // selbst oder den Rahmen des Lesebereichs auf eine fremde Seite fuehren.
+  // Nachrichten können Verweise enthalten. Keiner davon darf das Fenster
+  // selbst oder den Rahmen des Lesebereichs auf eine fremde Seite führen.
   win.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: 'deny' };
@@ -180,7 +185,7 @@ function createWindow(): void {
 }
 
 ipcMain.handle('freelook:call', async (event, method: string, args: unknown[]) => {
-  if (event.sender !== win?.webContents) throw new Error('Unbekannter Absender.');
+  if (event.sender !== win?.webContents) throw new Error(t('Unbekannter Absender.'));
   if (!Object.prototype.hasOwnProperty.call(api, method)) throw new Error(`Unbekannter Aufruf: ${method}`);
   return api[method](...(Array.isArray(args) ? args : []));
 });

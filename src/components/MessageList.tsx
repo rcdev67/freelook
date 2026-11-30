@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, type DragEvent, type MouseEvent } from 'react';
 import type { Folder, MessageSummary } from '../backend/types';
 import { Icon } from '../icons';
@@ -23,7 +24,7 @@ export function MessageList(props: {
   const scroller = useRef<HTMLDivElement>(null);
   const cursor = props.selected[props.selected.length - 1];
 
-  // Die mit den Pfeiltasten gewaehlte Nachricht soll sichtbar bleiben.
+  // Die mit den Pfeiltasten gewählte Nachricht soll sichtbar bleiben.
   useEffect(() => {
     if (cursor) scroller.current?.querySelector(`[data-id="${CSS.escape(cursor)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
@@ -34,17 +35,17 @@ export function MessageList(props: {
     event.dataTransfer.effectAllowed = 'move';
   };
 
-  const title = props.search ? 'Suchergebnisse' : props.folder ? folderName(props.folder) : '';
+  const title = props.search ? t('Suchergebnisse') : props.folder ? folderName(props.folder) : '';
 
   return (
     <div className="message-list">
       <div className="list-header">
         <div className="list-filters">
-          <button className={props.filter === 'all' ? 'is-current' : ''} onClick={() => props.onFilter('all')}>Alle</button>
-          <button className={props.filter === 'unread' ? 'is-current' : ''} onClick={() => props.onFilter('unread')}>Ungelesen</button>
+          <button className={props.filter === 'all' ? 'is-current' : ''} onClick={() => props.onFilter('all')}>{t('Alle')}</button>
+          <button className={props.filter === 'unread' ? 'is-current' : ''} onClick={() => props.onFilter('unread')}>{t('Ungelesen')}</button>
         </div>
         <div className="list-sort" title={title}>
-          Nach Datum <Icon name="down" size={12} />
+          {t('Nach Datum')} <Icon name="down" size={12} />
         </div>
       </div>
       <div
@@ -76,8 +77,8 @@ export function MessageList(props: {
                 >
                   <div className="row-line">
                     <span className="row-sender">
-                      {item.draft && <span className="row-draft">[Entwurf] </span>}
-                      {who.length ? who.map(displayName).join('; ') : '(kein Empfänger)'}
+                      {item.draft && <span className="row-draft">{t('[Entwurf]')} </span>}
+                      {who.length ? who.map(displayName).join('; ') : t('(kein Empfänger)')}
                     </span>
                     <span className="row-icons">
                       {item.importance === 'high' && <Icon name="important" size={14} className="tone-red" />}
@@ -86,14 +87,14 @@ export function MessageList(props: {
                       {item.hasAttachment && <Icon name="attach" size={13} />}
                       <button
                         className={`row-action row-flag${item.flagged ? ' is-set' : ''}`}
-                        title={item.flagged ? 'Kennzeichnung löschen' : 'Zur Nachverfolgung kennzeichnen'}
+                        title={item.flagged ? t('Kennzeichnung löschen') : t('Zur Nachverfolgung kennzeichnen')}
                         onClick={(e) => { e.stopPropagation(); props.onFlag(item); }}
                       >
                         <Icon name="flag" size={14} />
                       </button>
                       <button
                         className="row-action row-delete"
-                        title="Löschen"
+                        title={t('Löschen')}
                         onClick={(e) => { e.stopPropagation(); props.onDelete(item); }}
                       >
                         <Icon name="trash" size={14} />
@@ -101,7 +102,7 @@ export function MessageList(props: {
                     </span>
                   </div>
                   <div className="row-line">
-                    <span className="row-subject">{item.subject || '(Kein Betreff)'}</span>
+                    <span className="row-subject">{item.subject || t('(Kein Betreff)')}</span>
                     <span className="row-date">{listDate(item.receivedAt)}</span>
                   </div>
                   <div className="row-preview">{item.preview || ' '}</div>
@@ -110,10 +111,10 @@ export function MessageList(props: {
             })}
           </div>
         ))}
-        {props.loading && <div className="list-note">Wird geladen …</div>}
+        {props.loading && <div className="list-note">{t('Wird geladen …')}</div>}
         {!props.loading && props.items.length === 0 && (
           <div className="list-note">
-            {props.search ? 'Für diese Suche wurde nichts gefunden.' : props.filter === 'unread' ? 'Keine ungelesenen Elemente.' : 'In dieser Ansicht gibt es keine Elemente.'}
+            {props.search ? t('Für diese Suche wurde nichts gefunden.') : props.filter === 'unread' ? t('Keine ungelesenen Elemente.') : t('In dieser Ansicht gibt es keine Elemente.')}
           </div>
         )}
       </div>

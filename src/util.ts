@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import { useCallback, useEffect, useState } from 'react';
 import { backend } from './backend';
+import { locale, t } from './i18n';
 import type { Address, Folder, FolderRole, MessageSummary } from './backend/types';
 
 export const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -8,12 +9,12 @@ export const uid = () => Math.random().toString(36).slice(2) + Date.now().toStri
 // ---- Ordner ---------------------------------------------------------------
 
 const ROLE_NAMES: Record<string, string> = {
-  inbox: 'Posteingang',
-  drafts: 'Entwürfe',
-  sent: 'Gesendete Elemente',
-  trash: 'Gelöschte Elemente',
-  junk: 'Junk-E-Mail',
-  archive: 'Archiv',
+  inbox: t('Posteingang'),
+  drafts: t('Entwürfe'),
+  sent: t('Gesendete Elemente'),
+  trash: t('Gelöschte Elemente'),
+  junk: t('Junk-E-Mail'),
+  archive: t('Archiv'),
 };
 
 const ROLE_ORDER: FolderRole[] = ['inbox', 'drafts', 'sent', 'trash', 'archive', 'junk'];
@@ -23,13 +24,13 @@ export const folderName = (folder: Folder) => (folder.role ? ROLE_NAMES[folder.r
 
 export function sortFolders(list: Folder[]): Folder[] {
   const rank = (f: Folder) => (f.role ? ROLE_ORDER.indexOf(f.role) : 100);
-  return [...list].sort((a, b) => rank(a) - rank(b) || folderName(a).localeCompare(folderName(b), 'de'));
+  return [...list].sort((a, b) => rank(a) - rank(b) || folderName(a).localeCompare(folderName(b), locale));
 }
 
 export const childrenOf = (all: Folder[], parentId: string | null) =>
   sortFolders(all.filter((f) => (parentId === null ? !f.parentId || !all.some((p) => p.id === f.parentId) : f.parentId === parentId)));
 
-/** In Entwuerfen und Gesendeten zeigt die Liste den Empfaenger statt des Absenders. */
+/** In Entwürfen und Gesendeten zeigt die Liste den Empfänger statt des Absenders. */
 export const showsRecipient = (folder: Folder | undefined) => folder?.role === 'sent' || folder?.role === 'drafts';
 
 // ---- Adressen -------------------------------------------------------------
@@ -76,10 +77,11 @@ export const sameDay = (a: Date, b: Date) => startOfDay(a).getTime() === startOf
 /** Montag der Woche, in der d liegt. */
 export const startOfWeek = (d: Date) => addDays(startOfDay(d), -((d.getDay() + 6) % 7));
 
-const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-const time = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
-const shortDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const longDate = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const weekdayLong = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+const weekdayShort = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
+const shortDate = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+const longDate = new Intl.DateTimeFormat(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export const formatTime = (d: Date) => time.format(d);
 export const formatDate = (d: Date) => shortDate.format(d);
@@ -90,22 +92,22 @@ export function listDate(iso: string): string {
   const d = new Date(iso);
   const today = startOfDay(new Date());
   if (d >= today) return time.format(d);
-  if (d >= addDays(today, -6)) return `${WEEKDAYS[d.getDay()].slice(0, 2)} ${time.format(d)}`;
+  if (d >= addDays(today, -6)) return `${weekdayShort.format(d).replace('.', '')} ${time.format(d)}`;
   return shortDate.format(d);
 }
 
-/** Gruppenueberschrift der Nachrichtenliste, wie Outlook sie bei Sortierung nach Datum zeigt. */
+/** Gruppenüberschrift der Nachrichtenliste, wie Outlook sie bei Sortierung nach Datum zeigt. */
 export function dateGroup(iso: string): string {
   const d = new Date(iso);
   const today = startOfDay(new Date());
-  if (d >= today) return 'Heute';
-  if (d >= addDays(today, -1)) return 'Gestern';
+  if (d >= today) return t('Heute');
+  if (d >= addDays(today, -1)) return t('Gestern');
   const week = startOfWeek(today);
-  if (d >= week) return WEEKDAYS[d.getDay()];
-  if (d >= addDays(week, -7)) return 'Letzte Woche';
-  if (d >= new Date(today.getFullYear(), today.getMonth(), 1)) return 'Diesen Monat';
-  if (d >= new Date(today.getFullYear(), today.getMonth() - 1, 1)) return 'Letzten Monat';
-  return 'Älter';
+  if (d >= week) return weekdayLong.format(d);
+  if (d >= addDays(week, -7)) return t('Letzte Woche');
+  if (d >= new Date(today.getFullYear(), today.getMonth(), 1)) return t('Diesen Monat');
+  if (d >= new Date(today.getFullYear(), today.getMonth() - 1, 1)) return t('Letzten Monat');
+  return t('Älter');
 }
 
 export function groupByDate(items: MessageSummary[]): { label: string; items: MessageSummary[] }[] {
@@ -122,10 +124,10 @@ export function groupByDate(items: MessageSummary[]): { label: string; items: Me
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} Bytes`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  return `${(bytes / 1024 / 1024).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
-/** Wert fuer <input type="datetime-local"> bzw. type="date" in Ortszeit. */
+/** Wert für <input type="datetime-local"> bzw. type="date" in Ortszeit. */
 export function toInputValue(d: Date, withTime = true): string {
   const p = (n: number) => String(n).padStart(2, '0');
   const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -140,9 +142,9 @@ export const escapeHtml = (text: string) =>
 export const textToHtml = (text: string) => `<div style="white-space:pre-wrap">${escapeHtml(text)}</div>`;
 
 /**
- * Bereinigt das HTML einer fremden Nachricht. Skripte koennen im Lesebereich
+ * Bereinigt das HTML einer fremden Nachricht. Skripte können im Lesebereich
  * ohnehin nicht laufen (abgeschotteter Rahmen); beim Zitieren landet der Text
- * aber im Dokument der App selbst, und dort zaehlt allein diese Bereinigung.
+ * aber im Dokument der App selbst, und dort zählt allein diese Bereinigung.
  */
 export function sanitize(html: string): string {
   return DOMPurify.sanitize(html, {
@@ -152,7 +154,7 @@ export function sanitize(html: string): string {
   });
 }
 
-/** Entfernt Bilder aus dem Netz, damit ein Zitat beim Antworten nichts nachlaedt. */
+/** Entfernt Bilder aus dem Netz, damit ein Zitat beim Antworten nichts nachlädt. */
 export function stripRemoteImages(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('img').forEach((img) => {

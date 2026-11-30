@@ -1,10 +1,12 @@
-// JMAP-Anbindung (RFC 8620 Kern, RFC 8621 Mail). Laeuft im Hauptprozess:
-// dort gibt es keine CORS-Schranke, und das Kennwort erreicht die Oberflaeche nie.
+// JMAP-Anbindung (RFC 8620 Kern, RFC 8621 Mail). Läuft im Hauptprozess:
+// dort gibt es keine CORS-Schranke, und das Kennwort erreicht die Oberfläche nie.
 
 import type {
   Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult,
   MessageFull, MessageSummary,
 } from '../src/backend/types';
+
+import { t } from './i18n';
 
 const CORE = 'urn:ietf:params:jmap:core';
 const MAIL = 'urn:ietf:params:jmap:mail';
@@ -74,15 +76,15 @@ export class JmapClient {
         headers: { Authorization: this.auth, Accept: 'application/json', ...(init.headers || {}) },
       });
     } catch (err: any) {
-      const cause = err?.cause?.code || err?.cause?.message || err?.message || 'unbekannt';
-      throw new Error(`Der Server ${new URL(url).host} ist nicht erreichbar (${cause}).`);
+      const cause = err?.cause?.code || err?.cause?.message || err?.message || t('unbekannt');
+      throw new Error(t('Der Server {host} ist nicht erreichbar ({cause}).', { host: new URL(url).host, cause }));
     }
     if (res.status === 401 || res.status === 403) {
-      throw new Error('Der Server hat die Anmeldung abgelehnt. Benutzername und Kennwort prüfen.');
+      throw new Error(t('Der Server hat die Anmeldung abgelehnt. Benutzername und Kennwort prüfen.'));
     }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(`Der Server antwortet mit ${res.status} ${res.statusText}. ${text.slice(0, 200)}`);
+      throw new Error(t('Der Server antwortet mit {status}. {detail}', { status: `${res.status} ${res.statusText}`, detail: text.slice(0, 200) }));
     }
     return res;
   }
@@ -91,7 +93,7 @@ export class JmapClient {
     const res = await this.http(`${this.base}/.well-known/jmap`);
     const session = await res.json().catch(() => null);
     if (!session || !session.apiUrl || !session.primaryAccounts?.[MAIL]) {
-      throw new Error('Unter dieser Adresse antwortet kein JMAP-Server mit einem Mail-Konto.');
+      throw new Error(t('Unter dieser Adresse antwortet kein JMAP-Server mit einem Mail-Konto.'));
     }
     this.session = session;
   }
@@ -121,19 +123,19 @@ export class JmapClient {
     const responses: any[] = body.methodResponses || [];
     for (const [name, args] of responses) {
       if (name === 'error') {
-        throw new Error(`JMAP-Fehler: ${args.type}${args.description ? ' – ' + args.description : ''}`);
+        throw new Error(t('JMAP-Fehler: {detail}', { detail: `${args.type}${args.description ? ' – ' + args.description : ''}` }));
       }
     }
     return responses;
   }
 
-  /** Wirft, wenn Email/set oder Mailbox/set einzelne Eintraege abgelehnt hat. */
+  /** Wirft, wenn Email/set oder Mailbox/set einzelne Einträge abgelehnt hat. */
   private check(setResult: any): void {
     for (const key of ['notCreated', 'notUpdated', 'notDestroyed']) {
       const failed = setResult?.[key];
       if (failed && Object.keys(failed).length) {
         const first: any = Object.values(failed)[0];
-        throw new Error(`Der Server hat die Änderung abgelehnt: ${first.type}${first.description ? ' – ' + first.description : ''}`);
+        throw new Error(t('Der Server hat die Änderung abgelehnt: {detail}', { detail: `${first.type}${first.description ? ' – ' + first.description : ''}` }));
       }
     }
   }
@@ -193,7 +195,7 @@ export class JmapClient {
       maxBodyValueBytes: 4 * 1024 * 1024,
     }, 'g']]);
     const e = result.list?.[0];
-    if (!e) throw new Error('Die Nachricht ist auf dem Server nicht mehr vorhanden.');
+    if (!e) throw new Error(t('Die Nachricht ist auf dem Server nicht mehr vorhanden.'));
     const values = e.bodyValues || {};
     const join = (parts: any[], type: string) =>
       (parts || []).filter((p) => p.type === type && values[p.partId]).map((p) => values[p.partId].value).join('\n');
@@ -201,7 +203,7 @@ export class JmapClient {
     const text = join(e.textBody, 'text/plain') || join(e.htmlBody, 'text/plain');
     const attachments: Attachment[] = (e.attachments || []).map((a: any) => ({
       blobId: a.blobId,
-      name: a.name || 'Anhang',
+      name: a.name || t('Anhang'),
       type: a.type || 'application/octet-stream',
       size: a.size || 0,
       cid: a.cid || null,
@@ -292,7 +294,7 @@ export class JmapClient {
 
   async saveDraft(draft: Draft): Promise<string> {
     const drafts = (await this.roleId('drafts')) || (await this.roleId('inbox'));
-    if (!drafts) throw new Error('Auf dem Server gibt es keinen Ordner für Entwürfe.');
+    if (!drafts) throw new Error(t('Auf dem Server gibt es keinen Ordner für Entwürfe.'));
     const [[, result]] = await this.call([['Email/set', {
       accountId: this.accountId,
       create: { d: this.emailObject(draft, drafts) },
@@ -305,12 +307,12 @@ export class JmapClient {
   async send(draft: Draft): Promise<void> {
     const drafts = (await this.roleId('drafts')) || (await this.roleId('inbox'));
     const sent = await this.roleId('sent');
-    if (!drafts) throw new Error('Auf dem Server gibt es keinen Ordner für Entwürfe.');
+    if (!drafts) throw new Error(t('Auf dem Server gibt es keinen Ordner für Entwürfe.'));
 
     const [[, identities]] = await this.call([['Identity/get', { accountId: this.accountId, ids: null }, 'i']], true);
     const list: any[] = identities.list || [];
     const identity = list.find((i) => String(i.email).toLowerCase() === this.email.toLowerCase()) || list[0];
-    if (!identity) throw new Error('Für dieses Konto ist auf dem Server keine Absenderidentität eingerichtet.');
+    if (!identity) throw new Error(t('Für dieses Konto ist auf dem Server keine Absenderidentität eingerichtet.'));
 
     const afterSend: Record<string, unknown> = { 'keywords/$draft': null };
     if (sent && sent !== drafts) {
@@ -331,10 +333,10 @@ export class JmapClient {
     if (submitted?.notCreated?.s) {
       // Die Nachricht bleibt dann als Entwurf liegen; das soll der Nutzer erfahren.
       const reason = submitted.notCreated.s;
-      throw new Error(`Die Nachricht wurde nicht gesendet und liegt in den Entwürfen: ${reason.type}${reason.description ? ' – ' + reason.description : ''}`);
+      throw new Error(t('Die Nachricht wurde nicht gesendet und liegt in den Entwürfen: {detail}', { detail: `${reason.type}${reason.description ? ' – ' + reason.description : ''}` }));
     }
 
-    // Nacharbeiten, die das Senden nicht mehr gefaehrden duerfen.
+    // Nacharbeiten, die das Senden nicht mehr gefährden dürfen.
     const patches: Record<string, Record<string, unknown>> = {};
     if (draft.answeredId) patches[draft.answeredId] = { 'keywords/$answered': true };
     if (draft.forwardedId) patches[draft.forwardedId] = { 'keywords/$forwarded': true };
@@ -352,13 +354,13 @@ export class JmapClient {
     this.check(result);
   }
 
-  /** Wie in Outlook: Ein Ordner wandert erst in den Papierkorb und wird dort endgueltig geloescht. */
+  /** Wie in Outlook: Ein Ordner wandert erst in den Papierkorb und wird dort endgültig gelöscht. */
   async deleteFolder(folderId: string): Promise<void> {
     const all = await this.folders();
     const trash = all.find((f) => f.role === 'trash')?.id || null;
     const folder = all.find((f) => f.id === folderId);
     if (!folder) return;
-    if (folder.role) throw new Error('Standardordner können nicht gelöscht werden.');
+    if (folder.role) throw new Error(t('Standardordner können nicht gelöscht werden.'));
     const args = trash && folder.parentId !== trash
       ? { update: { [folderId]: { parentId: trash } } }
       : { destroy: [folderId], onDestroyRemoveEmails: true };

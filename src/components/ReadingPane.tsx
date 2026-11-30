@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { backend } from '../backend';
 import type { Attachment, MessageFull } from '../backend/types';
@@ -5,9 +6,9 @@ import { Icon } from '../icons';
 import { avatarColor, displayName, formatLong, formatSize, hasRemoteContent, initials, sanitize, textToHtml } from '../util';
 
 /**
- * Baut das Dokument fuer den Rahmen des Lesebereichs. Der Rahmen fuehrt keine
- * Skripte aus (sandbox), und seine eigene Inhaltsrichtlinie laesst Bilder aus
- * dem Netz erst zu, wenn der Nutzer sie fuer diese Nachricht freigibt.
+ * Baut das Dokument für den Rahmen des Lesebereichs. Der Rahmen führt keine
+ * Skripte aus (sandbox), und seine eigene Inhaltsrichtlinie lässt Bilder aus
+ * dem Netz erst zu, wenn der Nutzer sie für diese Nachricht freigibt.
  */
 function frameDocument(html: string, allowRemote: boolean): string {
   const images = allowRemote ? 'data: https: http:' : 'data:';
@@ -28,7 +29,7 @@ function frameDocument(html: string, allowRemote: boolean): string {
 function AttachmentChip({ attachment, onSave }: { attachment: Attachment; onSave: () => void }) {
   const extension = (attachment.name.split('.').pop() || '').slice(0, 4).toUpperCase();
   return (
-    <button className="attachment" onClick={onSave} title={`${attachment.name} speichern`}>
+    <button className="attachment" onClick={onSave} title={t('{name} speichern', { name: attachment.name })}>
       <span className="attachment-type">{extension || 'DAT'}</span>
       <span className="attachment-text">
         <span className="attachment-name">{attachment.name}</span>
@@ -94,7 +95,7 @@ export function ReadingPane(props: {
       <div className="reading-pane is-empty">
         <Icon name="mail" size={72} />
         <div>
-          {props.loading ? 'Nachricht wird geladen …' : props.selectedCount > 1 ? `${props.selectedCount} Elemente ausgewählt` : 'Wählen Sie ein Element zum Lesen aus'}
+          {props.loading ? t('Nachricht wird geladen …') : props.selectedCount > 1 ? t('{count} Elemente ausgewählt', { count: props.selectedCount }) : t('Wählen Sie ein Element zum Lesen aus')}
         </div>
       </div>
     );
@@ -108,33 +109,33 @@ export function ReadingPane(props: {
       <div className="reading-head">
         <div className="reading-subject">
           {message.importance === 'high' && <Icon name="important" size={18} className="tone-red" />}
-          {message.subject || '(Kein Betreff)'}
+          {message.subject || t('(Kein Betreff)')}
         </div>
         <div className="reading-meta">
           <div className="avatar" style={{ background: avatarColor(sender) }}>{initials(sender)}</div>
           <div className="reading-people">
             <div className="reading-from">
-              {sender ? displayName(sender) : '(unbekannter Absender)'}
+              {sender ? displayName(sender) : t('(unbekannter Absender)')}
               {sender?.name && <span className="reading-email"> &lt;{sender.email}&gt;</span>}
             </div>
             <div className="reading-to">
-              <span>An:</span> {message.to.map(displayName).join('; ') || '–'}
+              <span>{t('An:')}</span> {message.to.map(displayName).join('; ') || '–'}
             </div>
             {message.cc.length > 0 && (
               <div className="reading-to">
-                <span>Cc:</span> {message.cc.map(displayName).join('; ')}
+                <span>{t('Cc:')}</span> {message.cc.map(displayName).join('; ')}
               </div>
             )}
           </div>
           <div className="reading-side">
             <div className="reading-actions">
               {message.draft ? (
-                <button onClick={props.onEditDraft}><Icon name="pencil" size={16} /> Bearbeiten</button>
+                <button onClick={props.onEditDraft}><Icon name="pencil" size={16} /> {t('Bearbeiten')}</button>
               ) : (
                 <>
-                  <button onClick={props.onReply}><Icon name="reply" size={16} className="tone-purple" /> Antworten</button>
-                  <button onClick={props.onReplyAll}><Icon name="replyAll" size={16} className="tone-purple" /> Allen antworten</button>
-                  <button onClick={props.onForward}><Icon name="forward" size={16} className="tone-blue" /> Weiterleiten</button>
+                  <button onClick={props.onReply}><Icon name="reply" size={16} className="tone-purple" /> {t('Antworten')}</button>
+                  <button onClick={props.onReplyAll}><Icon name="replyAll" size={16} className="tone-purple" /> {t('Allen antworten')}</button>
+                  <button onClick={props.onForward}><Icon name="forward" size={16} className="tone-blue" /> {t('Weiterleiten')}</button>
                 </>
               )}
             </div>
@@ -144,13 +145,13 @@ export function ReadingPane(props: {
         {(message.answered || message.forwarded) && (
           <div className="reading-info">
             <Icon name="info" size={14} />
-            {message.answered ? 'Sie haben auf diese Nachricht geantwortet.' : 'Sie haben diese Nachricht weitergeleitet.'}
+            {message.answered ? t('Sie haben auf diese Nachricht geantwortet.') : t('Sie haben diese Nachricht weitergeleitet.')}
           </div>
         )}
         {!allowRemote && hasRemoteContent(clean) && (
           <button className="reading-info is-action" onClick={() => setAllowRemote(true)}>
             <Icon name="info" size={14} />
-            Klicken Sie hier, um Bilder herunterzuladen. Zum Schutz Ihrer Privatsphäre wurden Bilder aus dem Internet nicht geladen.
+            {t('Klicken Sie hier, um Bilder herunterzuladen. Zum Schutz Ihrer Privatsphäre wurden Bilder aus dem Internet nicht geladen.')}
           </button>
         )}
         {files.length > 0 && (
@@ -167,7 +168,7 @@ export function ReadingPane(props: {
       </div>
       <iframe
         className="reading-body"
-        title="Nachricht"
+        title={t('Nachricht')}
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         srcDoc={frameDocument(body, allowRemote)}
       />

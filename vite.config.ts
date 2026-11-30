@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Die Inhaltsrichtlinie gilt nur fuer den gebauten Stand. Im Entwicklungsserver
+// Die Inhaltsrichtlinie gilt nur für den gebauten Stand. Im Entwicklungsserver
 // braucht Vite eingebettete Skripte und eine WebSocket-Verbindung.
 // Bilder aus dem Netz sind hier erlaubt, weil der Lesebereich sie in seinem
-// eigenen, strengeren Rahmen erst nach Freigabe durch den Nutzer zulaesst.
+// eigenen, strengeren Rahmen erst nach Freigabe durch den Nutzer zulässt.
 const csp = [
   "default-src 'self'",
   "script-src 'self'",

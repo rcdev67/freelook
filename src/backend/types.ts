@@ -1,5 +1,5 @@
-// Gemeinsame Datentypen von Oberflaeche und Hauptprozess.
-// Die Oberflaeche kennt nur diese Schnittstelle; ob dahinter JMAP, spaeter
+// Gemeinsame Datentypen von Oberfläche und Hauptprozess.
+// Die Oberfläche kennt nur diese Schnittstelle; ob dahinter JMAP, später
 // IMAP/SMTP oder die Beispieldaten stehen, ist ihr gleich.
 
 export interface Address {
@@ -98,7 +98,7 @@ export interface ListOptions {
   limit: number;
   search?: string;
   unreadOnly?: boolean;
-  /** Suche ueber alle Ordner statt nur im gewaehlten. */
+  /** Suche über alle Ordner statt nur im gewählten. */
   allFolders?: boolean;
 }
 
@@ -108,6 +108,8 @@ export interface ListResult {
 }
 
 export interface Backend {
+  /** Teilt dem Hauptprozess die Sprache der Oberfläche mit, damit seine Meldungen dazu passen. */
+  setLanguage(lang: 'de' | 'en'): Promise<void>;
   accounts(): Promise<AccountInfo[]>;
   addAccount(account: NewAccount): Promise<AccountInfo>;
   removeAccount(accountId: string): Promise<void>;
@@ -116,7 +118,7 @@ export interface Backend {
   message(accountId: string, id: string): Promise<MessageFull>;
   setFlags(accountId: string, ids: string[], flags: { seen?: boolean; flagged?: boolean }): Promise<void>;
   move(accountId: string, ids: string[], folderId: string): Promise<void>;
-  /** Verschiebt in den Papierkorb; mit permanent wird endgueltig geloescht. */
+  /** Verschiebt in den Papierkorb; mit permanent wird endgültig gelöscht. */
   remove(accountId: string, ids: string[], permanent: boolean): Promise<void>;
   markAllRead(accountId: string, folderId: string): Promise<void>;
   emptyFolder(accountId: string, folderId: string): Promise<void>;
@@ -125,7 +127,7 @@ export interface Backend {
   createFolder(accountId: string, name: string, parentId: string | null): Promise<void>;
   renameFolder(accountId: string, folderId: string, name: string): Promise<void>;
   deleteFolder(accountId: string, folderId: string): Promise<void>;
-  /** Liefert einen Anhang als data:-URL, etwa fuer eingebettete Bilder. */
+  /** Liefert einen Anhang als data:-URL, etwa für eingebettete Bilder. */
   blobDataUrl(accountId: string, blobId: string, type: string): Promise<string>;
   saveAttachment(accountId: string, attachment: Attachment): Promise<void>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
@@ -134,7 +136,7 @@ export interface Backend {
 }
 
 // Lokale Daten der Module Kalender, Personen und Aufgaben. Der Abgleich mit
-// dem Server (JMAP fuer Kalender und Kontakte) ist eine spaetere Stufe.
+// dem Server (JMAP für Kalender und Kontakte) ist eine spätere Stufe.
 
 export interface CalEvent {
   id: string;

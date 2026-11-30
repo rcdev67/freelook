@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-// Die einzige Verbindung zwischen Oberflaeche und Hauptprozess.
+// Die einzige Verbindung zwischen Oberfläche und Hauptprozess.
 contextBridge.exposeInMainWorld('freelook', {
   call: (method: string, ...args: unknown[]) => ipcRenderer.invoke('freelook:call', method, args),
   onMailto: (handler: (url: string) => void) => {

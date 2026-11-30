@@ -7,7 +7,7 @@ export interface RibbonButton {
   large?: boolean;
   disabled?: boolean;
   active?: boolean;
-  /** Farbe des Symbols, etwa Rot fuer Loeschen. */
+  /** Farbe des Symbols, etwa Rot für Löschen. */
   tone?: 'red' | 'blue' | 'green' | 'orange';
   title?: string;
   onClick?: () => void;
@@ -37,7 +37,7 @@ function Button({ button }: { button: RibbonButton }) {
   );
 }
 
-/** Kleine Schaltflaechen stehen wie im klassischen Menueband zu dritt uebereinander. */
+/** Kleine Schaltflächen stehen wie im klassischen Menüband zu dritt übereinander. */
 function columns(buttons: RibbonButton[]): (RibbonButton | RibbonButton[])[] {
   const result: (RibbonButton | RibbonButton[])[] = [];
   let stack: RibbonButton[] = [];

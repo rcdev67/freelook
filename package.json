@@ -1,7 +1,7 @@
 {
   "name": "freelook",
   "version": "0.1.0",
-  "description": "Freier Mail-Client mit der Bedienung des klassischen Outlook, fuer JMAP-Server wie Stalwart",
+  "description": "Freier Mail-Client mit der Bedienung des klassischen Outlook, für JMAP-Server wie Stalwart",
   "main": "dist-electron/main.js",
   "private": true,
   "license": "GPL-3.0-only",
@@ -9,9 +9,10 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "check:i18n": "node tools/check-i18n.mjs",
     "build:ui": "vite build",
     "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist-electron",
-    "build": "npm run typecheck && npm run build:ui && npm run build:electron",
+    "build": "npm run typecheck && npm run check:i18n && npm run build:ui && npm run build:electron",
     "start": "npm run build && electron ."
   },
   "dependencies": {

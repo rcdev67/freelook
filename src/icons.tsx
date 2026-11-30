@@ -1,5 +1,5 @@
 // Eigene Liniensymbole. Sie sind bewusst selbst gezeichnet und nicht aus
-// Outlook uebernommen: Microsofts Symbole sind geschuetzt.
+// Outlook übernommen: Microsofts Symbole sind geschützt.
 
 const PATHS = {
   mail: 'M3 6h18v12H3z M3 7l9 6 9-6',

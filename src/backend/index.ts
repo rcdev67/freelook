@@ -13,7 +13,7 @@ declare global {
   }
 }
 
-/** Laeuft die Oberflaeche in der App (true) oder als Vorschau im Browser (false)? */
+/** Läuft die Oberfläche in der App (true) oder als Vorschau im Browser (false)? */
 export const inApp = typeof window !== 'undefined' && !!window.freelook;
 
 // Electron stellt der Fehlermeldung des Hauptprozesses einen eigenen Vorspann voran.
@@ -43,7 +43,7 @@ export const backend: Backend = new Proxy({} as Backend, {
         return demoEnabled ? [...real, DEMO_ACCOUNT] : real;
       };
     }
-    if (method === 'addAccount' || method === 'storeGet' || method === 'storeSet') {
+    if (method === 'addAccount' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
       return (...args: unknown[]) => ((inApp ? ipc : demoBackend)[method] as (...a: unknown[]) => unknown)(...args);
     }
     return (accountId: string, ...rest: unknown[]) =>

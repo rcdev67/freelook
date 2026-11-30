@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState, type DragEvent, type MouseEvent } from 'react';
 import type { AccountInfo, Folder } from '../backend/types';
 import { Icon, type IconName } from '../icons';
@@ -17,7 +18,7 @@ const ROLE_ICONS: Record<string, IconName> = {
   archive: 'archive',
 };
 
-/** Entwuerfe zaehlen wie in Outlook alle Elemente, die uebrigen Ordner die ungelesenen. */
+/** Entwürfe zählen wie in Outlook alle Elemente, die übrigen Ordner die ungelesenen. */
 function badge(folder: Folder): { text: string; total: boolean } | null {
   if (folder.role === 'drafts') return folder.total ? { text: `[${folder.total}]`, total: true } : null;
   return folder.unread ? { text: String(folder.unread), total: false } : null;
@@ -125,7 +126,7 @@ export function FolderPane(props: {
         <div className="folder-section">
           <div className="folder-heading" onClick={() => toggle('favorites')}>
             <Icon name={collapsed.has('favorites') ? 'chevronRight' : 'chevronDown'} size={12} />
-            <span>Favoriten</span>
+            <span>{t('Favoriten')}</span>
           </div>
           {!collapsed.has('favorites') &&
             favorites.map((folder) => (
