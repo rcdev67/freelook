@@ -1,0 +1,4 @@
+# Quelltext bleibt bei Unix-Zeilenenden, gleich auf welchem Rechner ausgecheckt wird.
+* text=auto eol=lf
+# cmd.exe findet Sprungmarken nur bei Windows-Zeilenenden zuverlaessig.
+*.cmd text eol=crlf

@@ -1,0 +1,993 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { backend, enableDemo, inApp } from './backend';
+import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, Task } from './backend/types';
+import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
+import { Compose, type ComposeInit } from './components/Compose';
+import { AccountDialog, Backstage, ConfirmDialog, ContextMenu, Modal, PromptDialog, type MenuItem } from './components/Dialogs';
+import { FolderPane, type FolderRef } from './components/FolderPane';
+import { MessageList } from './components/MessageList';
+import { ContactDialog, newContact, PeopleView } from './components/People';
+import { ReadingPane } from './components/ReadingPane';
+import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
+import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
+import { Icon, type IconName } from './icons';
+import {
+  childrenOf, escapeHtml, folderName, formatAddress, formatAddresses, formatLong, sanitize, stripRemoteImages,
+  textToHtml, uid, useStored,
+} from './util';
+
+type Module = 'mail' | 'calendar' | 'people' | 'tasks';
+type ReadingPosition = 'right' | 'bottom' | 'off';
+
+type DialogState =
+  | { kind: 'account' }
+  | { kind: 'prompt'; title: string; label: string; initial?: string; confirm: string; onSubmit: (value: string) => void }
+  | { kind: 'confirm'; title: string; text: string; confirm: string; onConfirm: () => void }
+  | { kind: 'move' }
+  | { kind: 'shortcuts' }
+  | { kind: 'event'; event: CalEvent }
+  | { kind: 'contact'; contact: Contact }
+  | { kind: 'task'; task: Task };
+
+const MODULES: { id: Module; label: string; icon: IconName }[] = [
+  { id: 'mail', label: 'E-Mail', icon: 'mail' },
+  { id: 'calendar', label: 'Kalender', icon: 'calendar' },
+  { id: 'people', label: 'Personen', icon: 'people' },
+  { id: 'tasks', label: 'Aufgaben', icon: 'tasks' },
+];
+
+const SHORTCUTS: [string, string][] = [
+  ['Strg+N', 'Neue E-Mail (bzw. neuer Termin, Kontakt, Aufgabe)'],
+  ['Strg+R', 'Antworten'],
+  ['Strg+Umschalt+R', 'Allen antworten'],
+  ['Strg+F', 'Weiterleiten'],
+  ['Entf', 'Löschen'],
+  ['Rücktaste', 'Archivieren'],
+  ['Strg+Q / Strg+U', 'Als gelesen / ungelesen markieren'],
+  ['Einfg', 'Zur Nachverfolgung kennzeichnen'],
+  ['Strg+Umschalt+V', 'In Ordner verschieben'],
+  ['Strg+E oder F3', 'Suchen'],
+  ['F9', 'Alle Ordner senden/empfangen'],
+  ['Strg+1 … Strg+4', 'E-Mail, Kalender, Personen, Aufgaben'],
+  ['Strg+Eingabe', 'Nachricht senden'],
+  ['Pfeil auf/ab', 'Vorherige / nächste Nachricht'],
+];
+
+const isTyping = (target: EventTarget | null) => {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+};
+
+/** Breite einer Spalte, die sich an ihrem Rand ziehen laesst. */
+function useResizable(initial: number, min: number, max: number) {
+  const [size, setSize] = useState(initial);
+  const start = (event: ReactPointerEvent, axis: 'x' | 'y' = 'x', invert = false) => {
+    event.preventDefault();
+    const origin = axis === 'x' ? event.clientX : event.clientY;
+    const base = size;
+    const move = (e: PointerEvent) => {
+      const delta = (axis === 'x' ? e.clientX : e.clientY) - origin;
+      setSize(Math.max(min, Math.min(max, base + (invert ? -delta : delta))));
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      document.body.classList.remove('is-resizing');
+    };
+    document.body.classList.add('is-resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+  };
+  return [size, start] as const;
+}
+
+const withPrefix = (prefix: string, pattern: RegExp, subject: string) => (pattern.test(subject) ? subject : `${prefix} ${subject}`);
+
+export function App() {
+  // ---- Zustand ------------------------------------------------------------
+  const [accounts, setAccounts] = useState<AccountInfo[]>([]);
+  const [booted, setBooted] = useState(false);
+  const [folders, setFolders] = useState<Record<string, Folder[]>>({});
+  const [current, setCurrent] = useState<FolderRef | null>(null);
+  const [items, setItems] = useState<MessageSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [limit, setLimit] = useState(50);
+  const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [message, setMessage] = useState<MessageFull | null>(null);
+  const [messageLoading, setMessageLoading] = useState(false);
+  const [module, setModule] = useState<Module>('mail');
+  const [tab, setTab] = useState('home');
+  const [backstage, setBackstage] = useState(false);
+  const [compose, setCompose] = useState<ComposeInit | null>(null);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [reload, setReload] = useState(0);
+  const [reading, setReading] = useStored<ReadingPosition>('readingPane', 'right');
+  const [showFolders, setShowFolders] = useStored('folderPane', true);
+
+  const [events, setEvents] = useStored<CalEvent[]>('calendar', []);
+  const [contacts, setContacts] = useStored<Contact[]>('contacts', []);
+  const [tasks, setTasks] = useStored<Task[]>('tasks', []);
+  const [calendarDate, setCalendarDate] = useState(new Date());
+  const [calendarView, setCalendarView] = useState<CalendarViewMode>('workweek');
+  const [contactId, setContactId] = useState<string | null>(null);
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>('open');
+
+  const [folderWidth, dragFolders] = useResizable(240, 160, 420);
+  const [listWidth, dragList] = useResizable(380, 260, 700);
+  const [listHeight, dragListHeight] = useResizable(280, 120, 600);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const anchor = useRef<string | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const account = accounts.find((a) => a.id === current?.accountId) || null;
+  const accountFolders = current ? folders[current.accountId] || [] : [];
+  const folder = accountFolders.find((f) => f.id === current?.folderId);
+  const byRole = (role: string) => accountFolders.find((f) => f.role === role);
+  const selectedItems = items.filter((i) => selected.includes(i.id));
+  const hasSelection = selectedItems.length > 0;
+
+  const fail = useCallback((e: unknown) => {
+    setError((e as Error)?.message || String(e));
+  }, []);
+
+  // ---- Konten und Ordner --------------------------------------------------
+  const refreshFolders = useCallback(async (accountId: string) => {
+    const list = await backend.folders(accountId);
+    setFolders((prev) => ({ ...prev, [accountId]: list }));
+    return list;
+  }, []);
+
+  const loadAccounts = useCallback(async () => {
+    const list = await backend.accounts();
+    setAccounts(list);
+    setBooted(true);
+    if (!list.length) {
+      setCurrent(null);
+      setItems([]);
+      if (inApp) setDialog({ kind: 'account' });
+      return;
+    }
+    const results = await Promise.allSettled(list.map((a) => refreshFolders(a.id)));
+    results.forEach((r) => r.status === 'rejected' && fail(r.reason));
+    setCurrent((prev) => {
+      if (prev && list.some((a) => a.id === prev.accountId)) return prev;
+      for (let i = 0; i < list.length; i++) {
+        const r = results[i];
+        if (r.status === 'fulfilled') {
+          const inbox = r.value.find((f) => f.role === 'inbox') || r.value[0];
+          if (inbox) return { accountId: list[i].id, folderId: inbox.id };
+        }
+      }
+      return null;
+    });
+  }, [refreshFolders, fail]);
+
+  useEffect(() => {
+    loadAccounts().catch(fail);
+  }, [loadAccounts, fail]);
+
+  const sendReceive = useCallback(async () => {
+    setStatus('Senden/Empfangen …');
+    try {
+      await Promise.all(accounts.map((a) => refreshFolders(a.id)));
+      setReload((n) => n + 1);
+      setStatus('Alle Ordner sind auf dem neuesten Stand.');
+    } catch (e) {
+      setStatus('Fehler beim Senden/Empfangen');
+      fail(e);
+    }
+  }, [accounts, refreshFolders, fail]);
+
+  // Regelmaessig nachsehen, ob neue Post da ist. Push ueber JMAP folgt spaeter.
+  useEffect(() => {
+    if (!accounts.length) return;
+    const timer = setInterval(() => {
+      accounts.forEach((a) => refreshFolders(a.id).catch(() => undefined));
+      setReload((n) => n + 1);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [accounts, refreshFolders]);
+
+  const selectFolder = (ref: FolderRef) => {
+    setModule('mail');
+    if (current?.accountId === ref.accountId && current.folderId === ref.folderId && !search) return;
+    setCurrent(ref);
+    setItems([]);
+    setTotal(0);
+    setLimit(50);
+    setSelected([]);
+    setMessage(null);
+    setSearch('');
+    setSearchInput('');
+  };
+
+  // ---- Nachrichtenliste ---------------------------------------------------
+  const request = useRef(0);
+  useEffect(() => {
+    if (!current) return;
+    const mine = ++request.current;
+    setLoading(true);
+    backend
+      .messages(current.accountId, current.folderId, { position: 0, limit, search: search || undefined, unreadOnly: filter === 'unread', allFolders: !!search })
+      .then((result) => {
+        if (mine !== request.current) return;
+        setItems(result.items);
+        setTotal(result.total);
+        setSelected((prev) => prev.filter((id) => result.items.some((i) => i.id === id)));
+      })
+      .catch((e) => mine === request.current && fail(e))
+      .finally(() => mine === request.current && setLoading(false));
+  }, [current, filter, search, limit, reload, fail]);
+
+  // ---- Lesebereich --------------------------------------------------------
+  const singleId = selected.length === 1 ? selected[0] : null;
+  const accountId = current?.accountId || null;
+  useEffect(() => {
+    if (!singleId || !accountId) {
+      setMessage(null);
+      return;
+    }
+    let alive = true;
+    setMessageLoading(true);
+    backend
+      .message(accountId, singleId)
+      .then((full) => {
+        if (!alive) return;
+        setMessage(full);
+        // Wie in Outlook gilt eine Nachricht als gelesen, sobald sie im Lesebereich steht.
+        if (!full.seen) {
+          setItems((list) => list.map((i) => (i.id === full.id ? { ...i, seen: true } : i)));
+          backend.setFlags(accountId, [full.id], { seen: true }).then(() => refreshFolders(accountId)).catch(() => undefined);
+        }
+      })
+      .catch((e) => alive && fail(e))
+      .finally(() => alive && setMessageLoading(false));
+    return () => { alive = false; };
+  }, [singleId, accountId, refreshFolders, fail]);
+
+  const selectMessage = (id: string, mods: { ctrl: boolean; shift: boolean }) => {
+    if (mods.shift && anchor.current) {
+      const ids = items.map((i) => i.id);
+      const [a, b] = [ids.indexOf(anchor.current), ids.indexOf(id)].sort((x, y) => x - y);
+      if (a >= 0) return setSelected(ids.slice(a, b + 1));
+    }
+    anchor.current = id;
+    if (mods.ctrl) setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    else setSelected([id]);
+  };
+
+  const moveCursor = (direction: number) => {
+    if (!items.length) return;
+    const index = items.findIndex((i) => i.id === selected[selected.length - 1]);
+    const next = items[Math.max(0, Math.min(items.length - 1, index < 0 ? 0 : index + direction))];
+    anchor.current = next.id;
+    setSelected([next.id]);
+  };
+
+  // ---- Aktionen auf Nachrichten -------------------------------------------
+  /** Nimmt Nachrichten sofort aus der Liste und waehlt die naechste aus, wie Outlook nach dem Loeschen. */
+  const dropFromList = (ids: string[]) => {
+    const list = itemsRef.current;
+    const firstIndex = list.findIndex((i) => ids.includes(i.id));
+    const rest = list.filter((i) => !ids.includes(i.id));
+    const next = rest[Math.min(firstIndex, rest.length - 1)];
+    setItems(rest);
+    setTotal((t) => Math.max(0, t - ids.length));
+    setSelected(next && firstIndex >= 0 ? [next.id] : []);
+    anchor.current = next?.id || null;
+  };
+
+  const afterChange = (id: string) => {
+    refreshFolders(id).catch(() => undefined);
+  };
+
+  const run = (work: Promise<unknown>, done?: string) => {
+    if (!accountId) return;
+    work
+      .then(() => done && setStatus(done))
+      .catch((e) => {
+        fail(e);
+        setReload((n) => n + 1);
+      })
+      .finally(() => afterChange(accountId));
+  };
+
+  const removeMessages = (ids: string[]) => {
+    if (!accountId || !ids.length) return;
+    const permanent = folder?.role === 'trash';
+    const go = () => {
+      dropFromList(ids);
+      run(backend.remove(accountId, ids, permanent));
+    };
+    if (permanent) {
+      setDialog({
+        kind: 'confirm',
+        title: 'Endgültig löschen',
+        text: ids.length === 1 ? 'Dieses Element wird endgültig gelöscht. Möchten Sie den Vorgang fortsetzen?' : `${ids.length} Elemente werden endgültig gelöscht. Möchten Sie den Vorgang fortsetzen?`,
+        confirm: 'Löschen',
+        onConfirm: () => { setDialog(null); go(); },
+      });
+    } else go();
+  };
+
+  const moveMessages = (ids: string[], target: FolderRef) => {
+    if (!accountId || !ids.length || target.accountId !== accountId) return;
+    if (target.folderId === current?.folderId && !search) return;
+    dropFromList(ids);
+    run(backend.move(accountId, ids, target.folderId));
+  };
+
+  const moveToRole = (role: string) => {
+    const target = byRole(role);
+    if (target && accountId) moveMessages(selected, { accountId, folderId: target.id });
+  };
+
+  const setSeen = (ids: string[], seen: boolean) => {
+    if (!accountId || !ids.length) return;
+    setItems((list) => list.map((i) => (ids.includes(i.id) ? { ...i, seen } : i)));
+    run(backend.setFlags(accountId, ids, { seen }));
+  };
+
+  const setFlagged = (ids: string[], flagged: boolean) => {
+    if (!accountId || !ids.length) return;
+    setItems((list) => list.map((i) => (ids.includes(i.id) ? { ...i, flagged } : i)));
+    run(backend.setFlags(accountId, ids, { flagged }));
+  };
+
+  // ---- Verfassen ----------------------------------------------------------
+  const newMail = (to = '') => {
+    const target = accountId || accounts[0]?.id;
+    if (!target) return setDialog({ kind: 'account' });
+    setCompose({ accountId: target, title: 'Unbenannt', to, cc: '', bcc: '', subject: '', html: '<p><br></p>', attachments: [] });
+  };
+
+  const respond = (mode: 'reply' | 'replyAll' | 'forward') => {
+    if (!message || !account) return;
+    const m = message;
+    const me = account.email.toLowerCase();
+    const notMe = (a: { email: string }) => a.email.toLowerCase() !== me;
+    const fromMe = m.from.some((a) => !notMe(a));
+    const original = stripRemoteImages(sanitize(m.html ?? textToHtml(m.text || '')));
+    const head =
+      `<hr style="border:none;border-top:1px solid #e1e1e1"><p><b>Von:</b> ${escapeHtml(formatAddresses(m.from))}<br>` +
+      `<b>Gesendet:</b> ${escapeHtml(formatLong(m.receivedAt))}<br><b>An:</b> ${escapeHtml(formatAddresses(m.to))}<br>` +
+      (m.cc.length ? `<b>Cc:</b> ${escapeHtml(formatAddresses(m.cc))}<br>` : '') +
+      `<b>Betreff:</b> ${escapeHtml(m.subject)}</p>`;
+    const html = `<p><br></p><p><br></p>${head}${original}`;
+    const thread = { inReplyTo: m.messageId, references: [...m.references, ...m.messageId] };
+
+    if (mode === 'forward') {
+      setCompose({
+        accountId: account.id, title: 'Weiterleiten', to: '', cc: '', bcc: '',
+        subject: withPrefix('WG:', /^\s*(WG|FW|FWD):/i, m.subject), html,
+        attachments: m.attachments.filter((a) => !a.inline), forwardedId: m.id,
+      });
+      return;
+    }
+    const primary = fromMe ? m.to : m.replyTo.length ? m.replyTo : m.from;
+    const others = mode === 'replyAll' ? [...(fromMe ? [] : m.to), ...m.cc].filter(notMe).filter((a) => !primary.some((p) => p.email === a.email)) : [];
+    const join = (list: { name?: string; email: string }[]) => (list.length ? list.map(formatAddress).join('; ') + '; ' : '');
+    setCompose({
+      accountId: account.id, title: 'Antworten', to: join(primary), cc: join(others), bcc: '',
+      subject: withPrefix('AW:', /^\s*(AW|RE):/i, m.subject), html, attachments: [], answeredId: m.id, ...thread,
+    });
+  };
+
+  const editDraft = (full: MessageFull) => {
+    if (!account) return;
+    const join = (list: { name?: string; email: string }[]) => (list.length ? list.map(formatAddress).join('; ') + '; ' : '');
+    setCompose({
+      accountId: account.id, title: 'Entwurf', to: join(full.to), cc: join(full.cc), bcc: join(full.bcc), subject: full.subject,
+      html: sanitize(full.html ?? textToHtml(full.text || '')), attachments: full.attachments.filter((a) => !a.inline), draftId: full.id,
+    });
+  };
+
+  const openItem = (item: MessageSummary) => {
+    if (!item.draft || !accountId) return;
+    backend.message(accountId, item.id).then(editDraft).catch(fail);
+  };
+
+  const sendDraft = async (draft: Draft) => {
+    if (!compose) return;
+    await backend.send(compose.accountId, draft);
+    setStatus('Die Nachricht wurde gesendet.');
+    afterChange(compose.accountId);
+    setReload((n) => n + 1);
+  };
+
+  const saveDraft = async (draft: Draft) => {
+    const id = await backend.saveDraft(compose!.accountId, draft);
+    setStatus('Der Entwurf wurde gespeichert.');
+    afterChange(compose!.accountId);
+    setReload((n) => n + 1);
+    return id;
+  };
+
+  useEffect(() => {
+    window.freelook?.onMailto((url) => {
+      try {
+        newMail(decodeURIComponent(new URL(url).pathname));
+      } catch {
+        /* unlesbarer Verweis: nichts tun */
+      }
+    });
+    // Der Empfaenger wird einmal angemeldet; newMail liest den Zustand zum Zeitpunkt des Aufrufs nicht.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- Ordner bearbeiten --------------------------------------------------
+  const folderAction = (id: string, work: () => Promise<unknown>) => {
+    setDialog(null);
+    work().then(() => refreshFolders(id)).then(() => setReload((n) => n + 1)).catch(fail);
+  };
+
+  const createFolder = (id: string, parent: Folder | null) =>
+    setDialog({
+      kind: 'prompt', title: 'Neuen Ordner erstellen', label: 'Name', confirm: 'OK',
+      onSubmit: (name) => folderAction(id, () => backend.createFolder(id, name, parent?.id || null)),
+    });
+
+  const renameFolder = (id: string, f: Folder) =>
+    setDialog({
+      kind: 'prompt', title: 'Ordner umbenennen', label: 'Name', initial: f.name, confirm: 'OK',
+      onSubmit: (name) => folderAction(id, () => backend.renameFolder(id, f.id, name)),
+    });
+
+  const deleteFolder = (id: string, f: Folder) =>
+    setDialog({
+      kind: 'confirm', title: 'Ordner löschen', confirm: 'Ja',
+      text: `Der Ordner „${folderName(f)}“ wird mit seinem gesamten Inhalt in den Ordner „Gelöschte Elemente“ verschoben. Liegt er dort schon, wird er endgültig gelöscht. Fortsetzen?`,
+      onConfirm: () => {
+        if (current?.folderId === f.id) {
+          const inbox = (folders[id] || []).find((x) => x.role === 'inbox');
+          if (inbox) selectFolder({ accountId: id, folderId: inbox.id });
+        }
+        folderAction(id, () => backend.deleteFolder(id, f.id));
+      },
+    });
+
+  const emptyFolder = (id: string, f: Folder) =>
+    setDialog({
+      kind: 'confirm', title: 'Ordner leeren', confirm: 'Ja',
+      text: `Alle Elemente im Ordner „${folderName(f)}“ werden endgültig gelöscht. Fortsetzen?`,
+      onConfirm: () => folderAction(id, () => backend.emptyFolder(id, f.id)),
+    });
+
+  const markAllRead = (id: string, f: Folder) => folderAction(id, () => backend.markAllRead(id, f.id));
+
+  const folderMenu = (event: MouseEvent, id: string, f: Folder) => {
+    event.preventDefault();
+    setMenu({
+      x: event.clientX, y: event.clientY,
+      items: [
+        { label: 'Neuer Ordner …', icon: 'folderPlus', onClick: () => createFolder(id, f) },
+        { label: 'Ordner umbenennen …', icon: 'pencil', disabled: !!f.role, onClick: () => renameFolder(id, f) },
+        { label: 'Ordner löschen', icon: 'trash', disabled: !!f.role, onClick: () => deleteFolder(id, f) },
+        { label: '', separator: true },
+        { label: 'Alle als gelesen markieren', icon: 'mailOpen', disabled: !f.unread, onClick: () => markAllRead(id, f) },
+        { label: 'Ordner leeren', icon: 'trash', disabled: !(f.role === 'trash' || f.role === 'junk') || !f.total, onClick: () => emptyFolder(id, f) },
+      ],
+    });
+  };
+
+  const messageMenu = (event: MouseEvent, item: MessageSummary) => {
+    event.preventDefault();
+    const ids = selected.includes(item.id) ? selected : [item.id];
+    if (!selected.includes(item.id)) {
+      anchor.current = item.id;
+      setSelected([item.id]);
+    }
+    const single = ids.length === 1;
+    const sender = item.from[0];
+    setMenu({
+      x: event.clientX, y: event.clientY,
+      items: [
+        { label: 'Antworten', icon: 'reply', disabled: !single || message?.id !== item.id, onClick: () => respond('reply') },
+        { label: 'Allen antworten', icon: 'replyAll', disabled: !single || message?.id !== item.id, onClick: () => respond('replyAll') },
+        { label: 'Weiterleiten', icon: 'forward', disabled: !single || message?.id !== item.id, onClick: () => respond('forward') },
+        { label: '', separator: true },
+        { label: item.seen ? 'Als ungelesen markieren' : 'Als gelesen markieren', icon: item.seen ? 'mail' : 'mailOpen', onClick: () => setSeen(ids, !item.seen) },
+        { label: item.flagged ? 'Kennzeichnung löschen' : 'Zur Nachverfolgung', icon: 'flag', onClick: () => setFlagged(ids, !item.flagged) },
+        { label: '', separator: true },
+        { label: 'Verschieben …', icon: 'move', onClick: () => setDialog({ kind: 'move' }) },
+        { label: 'Archivieren', icon: 'archive', disabled: !byRole('archive') || folder?.role === 'archive', onClick: () => moveToRole('archive') },
+        { label: 'Junk-E-Mail', icon: 'junk', disabled: !byRole('junk') || folder?.role === 'junk', onClick: () => moveToRole('junk') },
+        { label: 'Löschen', icon: 'trash', onClick: () => removeMessages(ids) },
+        { label: '', separator: true },
+        {
+          label: 'Zu Kontakten hinzufügen', icon: 'user', disabled: !single || !sender || contacts.some((c) => c.email.toLowerCase() === sender.email.toLowerCase()),
+          onClick: () => sender && setDialog({ kind: 'contact', contact: { ...newContact(), name: sender.name || '', email: sender.email } }),
+        },
+      ],
+    });
+  };
+
+  // ---- Konten -------------------------------------------------------------
+  const addAccount = async (input: NewAccount) => {
+    await backend.addAccount(input);
+    enableDemo(false);
+    setDialog(null);
+    setBackstage(false);
+    setCurrent(null);
+    await loadAccounts();
+  };
+
+  const removeAccount = (a: AccountInfo) =>
+    setDialog({
+      kind: 'confirm', title: 'Konto entfernen', confirm: 'Entfernen',
+      text: `Das Konto ${a.email} wird aus FreeLook entfernt. Die Nachrichten auf dem Server bleiben erhalten.`,
+      onConfirm: () => {
+        setDialog(null);
+        backend.removeAccount(a.id).then(() => { setCurrent(null); return loadAccounts(); }).catch(fail);
+      },
+    });
+
+  // ---- Modulwechsel und Suche --------------------------------------------
+  const switchModule = (next: Module) => {
+    setModule(next);
+    setTab('home');
+    setBackstage(false);
+    setSearchInput(next === 'mail' ? search : '');
+  };
+
+  const applySearch = (value: string) => {
+    if (module !== 'mail') return;
+    setLimit(50);
+    setSelected([]);
+    setItems([]);
+    setSearch(value.trim());
+  };
+
+  const newItem = () => {
+    if (module === 'mail') newMail();
+    else if (module === 'calendar') setDialog({ kind: 'event', event: newEvent(nextSlot(calendarDate)) });
+    else if (module === 'people') setDialog({ kind: 'contact', contact: newContact() });
+    else setDialog({ kind: 'task', task: newTask() });
+  };
+
+  // ---- Tastatur -----------------------------------------------------------
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keys.current = (e: KeyboardEvent) => {
+    if (compose || dialog || backstage) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    const typing = isTyping(e.target);
+    const stop = () => e.preventDefault();
+
+    if (ctrl && ['1', '2', '3', '4'].includes(key)) return stop(), switchModule(MODULES[Number(key) - 1].id);
+    if ((ctrl && key === 'e') || e.key === 'F3') return stop(), searchBox.current?.focus(), searchBox.current?.select();
+    if (e.key === 'F9') return stop(), void sendReceive();
+    if (ctrl && key === 'n' && !e.shiftKey) return stop(), newItem();
+    if (typing || module !== 'mail') return;
+
+    if (ctrl && e.shiftKey && key === 'r') return stop(), respond('replyAll');
+    if (ctrl && key === 'r') return stop(), respond('reply');
+    if (ctrl && key === 'f') return stop(), respond('forward');
+    if (ctrl && e.shiftKey && key === 'v') return stop(), hasSelection ? setDialog({ kind: 'move' }) : undefined;
+    if (ctrl && key === 'q') return stop(), setSeen(selected, true);
+    if (ctrl && key === 'u') return stop(), setSeen(selected, false);
+    if (ctrl && key === 'a') return stop(), setSelected(items.map((i) => i.id));
+    if (e.key === 'Delete') return stop(), removeMessages(selected);
+    if (e.key === 'Backspace') return stop(), moveToRole('archive');
+    if (e.key === 'Insert') return stop(), setFlagged(selected, !selectedItems.every((i) => i.flagged));
+    if (e.key === 'ArrowDown') return stop(), moveCursor(1);
+    if (e.key === 'ArrowUp') return stop(), moveCursor(-1);
+    if (e.key === 'Enter' && selectedItems.length === 1) return stop(), openItem(selectedItems[0]);
+  };
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  // ---- Menueband ----------------------------------------------------------
+  const tabs: RibbonTab[] = module === 'mail'
+    ? [{ id: 'file', label: 'Datei' }, { id: 'home', label: 'Start' }, { id: 'sendreceive', label: 'Senden/Empfangen' }, { id: 'folder', label: 'Ordner' }, { id: 'view', label: 'Ansicht' }, { id: 'help', label: 'Hilfe' }]
+    : [{ id: 'file', label: 'Datei' }, { id: 'home', label: 'Start' }, { id: 'help', label: 'Hilfe' }];
+
+  const groups: RibbonGroup[] = useMemo(() => {
+    const canAct = hasSelection ? true : undefined;
+    const loaded = !!message && selected.length === 1 && !message.draft;
+    const help: RibbonGroup[] = [{
+      label: 'Hilfe',
+      buttons: [
+        { id: 'shortcuts', label: 'Tasten-\nkombinationen', icon: 'list', large: true, onClick: () => setDialog({ kind: 'shortcuts' }) },
+        { id: 'about', label: 'Über\nFreeLook', icon: 'info', large: true, onClick: () => setBackstage(true) },
+      ],
+    }];
+    if (tab === 'help') return help;
+
+    if (module === 'calendar') {
+      const view = (id: CalendarViewMode, label: string, icon: IconName) => ({ id, label, icon, large: true, active: calendarView === id, onClick: () => setCalendarView(id) });
+      return [
+        { label: 'Neu', buttons: [{ id: 'new', label: 'Neuer\nTermin', icon: 'calendar', large: true, tone: 'blue', onClick: newItem }] },
+        { label: 'Gehe zu', buttons: [{ id: 'today', label: 'Heute', icon: 'today', large: true, onClick: () => setCalendarDate(new Date()) }] },
+        { label: 'Anordnen', buttons: [view('day', 'Tag', 'file'), view('workweek', 'Arbeits-\nwoche', 'list'), view('week', 'Woche', 'calendar'), view('month', 'Monat', 'today')] },
+      ];
+    }
+    if (module === 'people') {
+      const contact = contacts.find((c) => c.id === contactId);
+      return [
+        { label: 'Neu', buttons: [{ id: 'new', label: 'Neuer\nKontakt', icon: 'user', large: true, tone: 'blue', onClick: newItem }] },
+        {
+          label: 'Aktionen',
+          buttons: [
+            { id: 'edit', label: 'Bearbeiten', icon: 'pencil', large: true, onClick: contact ? () => setDialog({ kind: 'contact', contact }) : undefined },
+            { id: 'delete', label: 'Löschen', icon: 'trash', large: true, tone: 'red', onClick: contact ? () => setContacts((list) => list.filter((c) => c.id !== contact.id)) : undefined },
+            { id: 'mail', label: 'E-Mail', icon: 'mail', large: true, onClick: contact?.email ? () => newMail(formatAddress(contact) + '; ') : undefined },
+          ],
+        },
+      ];
+    }
+    if (module === 'tasks') {
+      const show = (id: TaskFilter, label: string, icon: IconName) => ({ id, label, icon, large: true, active: taskFilter === id, onClick: () => setTaskFilter(id) });
+      return [
+        { label: 'Neu', buttons: [{ id: 'new', label: 'Neue\nAufgabe', icon: 'tasks', large: true, tone: 'blue', onClick: newItem }] },
+        { label: 'Aktuelle Ansicht', buttons: [show('open', 'Aktiv', 'flag'), show('done', 'Erledigt', 'check'), show('all', 'Alle', 'list')] },
+      ];
+    }
+
+    if (tab === 'sendreceive') {
+      return [{
+        label: 'Senden und Empfangen',
+        buttons: [
+          { id: 'all', label: 'Alle Ordner\nsenden/empfangen', icon: 'sync', large: true, tone: 'blue', onClick: () => void sendReceive() },
+          { id: 'one', label: 'Ordner aktualisieren', icon: 'sync', onClick: () => setReload((n) => n + 1) },
+        ],
+      }];
+    }
+    if (tab === 'folder') {
+      const id = accountId;
+      return [
+        { label: 'Neu', buttons: [{ id: 'new', label: 'Neuer\nOrdner', icon: 'folderPlus', large: true, tone: 'orange', onClick: id ? () => createFolder(id, folder && !folder.role ? folder : null) : undefined }] },
+        {
+          label: 'Aktionen',
+          buttons: [
+            { id: 'rename', label: 'Ordner\numbenennen', icon: 'pencil', large: true, onClick: id && folder && !folder.role ? () => renameFolder(id, folder) : undefined },
+            { id: 'delete', label: 'Ordner\nlöschen', icon: 'trash', large: true, tone: 'red', onClick: id && folder && !folder.role ? () => deleteFolder(id, folder) : undefined },
+          ],
+        },
+        {
+          label: 'Aufräumen',
+          buttons: [
+            { id: 'read', label: 'Alle als gelesen\nmarkieren', icon: 'mailOpen', large: true, onClick: id && folder?.unread ? () => markAllRead(id, folder) : undefined },
+            { id: 'empty', label: 'Ordner\nleeren', icon: 'trash', large: true, onClick: id && folder && (folder.role === 'trash' || folder.role === 'junk') && folder.total ? () => emptyFolder(id, folder) : undefined },
+          ],
+        },
+      ];
+    }
+    if (tab === 'view') {
+      const pane = (id: ReadingPosition, label: string) => ({ id, label, icon: 'file' as IconName, active: reading === id, onClick: () => setReading(id) });
+      return [
+        { label: 'Layout', buttons: [{ id: 'folders', label: 'Ordner-\nbereich', icon: 'folder', large: true, active: showFolders, onClick: () => setShowFolders(!showFolders) }] },
+        { label: 'Lesebereich', buttons: [pane('right', 'Rechts'), pane('bottom', 'Unten'), pane('off', 'Aus')] },
+      ];
+    }
+
+    return [
+      { label: 'Neu', buttons: [{ id: 'new', label: 'Neue\nE-Mail', icon: 'newMail', large: true, tone: 'blue', onClick: newItem }] },
+      {
+        label: 'Löschen',
+        buttons: [
+          { id: 'delete', label: 'Löschen', icon: 'trash', large: true, tone: 'red', onClick: canAct && (() => removeMessages(selected)) },
+          { id: 'archive', label: 'Archivieren', icon: 'archive', large: true, tone: 'green', onClick: canAct && byRole('archive') && folder?.role !== 'archive' ? () => moveToRole('archive') : undefined },
+          { id: 'junk', label: 'Junk-E-Mail', icon: 'junk', onClick: canAct && byRole('junk') && folder?.role !== 'junk' ? () => moveToRole('junk') : undefined },
+        ],
+      },
+      {
+        label: 'Antworten',
+        buttons: [
+          { id: 'reply', label: 'Antworten', icon: 'reply', large: true, onClick: loaded ? () => respond('reply') : undefined },
+          { id: 'replyAll', label: 'Allen\nantworten', icon: 'replyAll', large: true, onClick: loaded ? () => respond('replyAll') : undefined },
+          { id: 'forward', label: 'Weiterleiten', icon: 'forward', large: true, tone: 'blue', onClick: loaded ? () => respond('forward') : undefined },
+        ],
+      },
+      {
+        label: 'Verschieben',
+        buttons: [{ id: 'move', label: 'Verschieben', icon: 'move', large: true, tone: 'orange', onClick: canAct && (() => setDialog({ kind: 'move' })) }],
+      },
+      {
+        label: 'Kategorien',
+        buttons: [
+          { id: 'unread', label: 'Ungelesen/Gelesen', icon: 'mail', onClick: canAct && (() => setSeen(selected, !selectedItems.every((i) => i.seen))) },
+          { id: 'flag', label: 'Zur Nachverfolgung', icon: 'flag', tone: 'red', onClick: canAct && (() => setFlagged(selected, !selectedItems.every((i) => i.flagged))) },
+          { id: 'allread', label: 'Alle als gelesen', icon: 'mailOpen', onClick: accountId && folder?.unread ? () => markAllRead(accountId, folder) : undefined },
+        ],
+      },
+      {
+        label: 'Suchen',
+        buttons: [
+          { id: 'people', label: 'Adressbuch', icon: 'book', onClick: () => switchModule('people') },
+          { id: 'filter', label: filter === 'unread' ? 'Alle anzeigen' : 'Nur ungelesene', icon: 'filter', active: filter === 'unread', onClick: () => setFilter(filter === 'unread' ? 'all' : 'unread') },
+        ],
+      },
+      { label: 'Senden/Empfangen', buttons: [{ id: 'sync', label: 'Alle Ordner\nsenden/empfangen', icon: 'sync', large: true, tone: 'blue', onClick: () => void sendReceive() }] },
+    ];
+    // Die Aktionen lesen den aktuellen Zustand; neu berechnet wird bei jeder Aenderung, die eine Schaltflaeche betrifft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [module, tab, selected, items, message, folder, accountId, filter, reading, showFolders, calendarView, calendarDate, taskFilter, contactId, contacts, accounts]);
+
+  // ---- Darstellung --------------------------------------------------------
+  const moduleLabel = MODULES.find((m) => m.id === module)!.label;
+  const windowTitle = module === 'mail' && folder && account ? `${search ? 'Suchergebnisse' : folderName(folder)} - ${account.email} - FreeLook` : `${moduleLabel} - FreeLook`;
+  useEffect(() => {
+    document.title = windowTitle;
+  }, [windowTitle]);
+
+  const flatFolders = (all: Folder[], parentId: string | null = null, depth = 0): { folder: Folder; depth: number }[] =>
+    childrenOf(all, parentId).flatMap((f) => [{ folder: f, depth }, ...flatFolders(all, f.id, depth + 1)]);
+
+  const saveEvent = (event: CalEvent) => {
+    setEvents((list) => (list.some((e) => e.id === event.id) ? list.map((e) => (e.id === event.id ? event : e)) : [...list, event]));
+    setDialog(null);
+  };
+  const saveContact = (contact: Contact) => {
+    setContacts((list) => (list.some((c) => c.id === contact.id) ? list.map((c) => (c.id === contact.id ? contact : c)) : [...list, contact]));
+    setContactId(contact.id);
+    setDialog(null);
+  };
+  const saveTask = (task: Task) => {
+    setTasks((list) => (list.some((t) => t.id === task.id) ? list.map((t) => (t.id === task.id ? task : t)) : [...list, task]));
+    setDialog(null);
+  };
+
+  const navigation = (
+    <div className="module-nav">
+      {MODULES.map((m, i) => (
+        <button key={m.id} className={module === m.id ? 'is-current' : ''} title={`${m.label} (Strg+${i + 1})`} onClick={() => switchModule(m.id)}>
+          <Icon name={m.icon} size={20} />
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className={`app${inApp ? ' in-app' : ''} platform-${window.freelook?.platform || 'web'}`}>
+      <div className="titlebar">
+        <div className="titlebar-quick">
+          <span className="app-mark" title="FreeLook">F</span>
+          <button title="Alle Ordner senden/empfangen (F9)" onClick={() => void sendReceive()}><Icon name="sync" size={15} /></button>
+        </div>
+        <div className="titlebar-search">
+          <Icon name="search" size={14} />
+          <input
+            ref={searchBox}
+            placeholder="Suchen"
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              if (!e.target.value && search) applySearch('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') applySearch(searchInput);
+              if (e.key === 'Escape') {
+                setSearchInput('');
+                if (search) applySearch('');
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {searchInput && (
+            <button title="Suche schließen" onClick={() => { setSearchInput(''); if (search) applySearch(''); }}><Icon name="close" size={12} /></button>
+          )}
+        </div>
+        <div className="titlebar-title">{windowTitle}</div>
+      </div>
+
+      <Ribbon
+        tabs={tabs}
+        tab={tab}
+        groups={groups}
+        onTab={(id) => (id === 'file' ? setBackstage(true) : setTab(id))}
+      />
+
+      <div className="workspace">
+        {showFolders && (
+          <>
+            <div className="left-pane" style={{ width: folderWidth }}>
+              {module === 'mail' && (
+                <FolderPane
+                  accounts={accounts}
+                  folders={folders}
+                  current={current}
+                  onSelect={selectFolder}
+                  onDropMessages={(ref, ids) => moveMessages(ids, ref)}
+                  onContextMenu={folderMenu}
+                />
+              )}
+              {module === 'calendar' && (
+                <div className="folder-pane">
+                  <MiniCalendar date={calendarDate} events={events} onPick={setCalendarDate} />
+                  <div className="folder-heading"><Icon name="chevronDown" size={12} /><span>Meine Kalender</span></div>
+                  <div className="pane-note"><Icon name="calendar" size={14} /> Kalender (dieser Computer)</div>
+                </div>
+              )}
+              {module === 'people' && (
+                <div className="folder-pane">
+                  <div className="folder-heading"><Icon name="chevronDown" size={12} /><span>Meine Kontakte</span></div>
+                  <div className="pane-note"><Icon name="people" size={14} /> Kontakte (dieser Computer) · {contacts.length}</div>
+                </div>
+              )}
+              {module === 'tasks' && (
+                <div className="folder-pane">
+                  <div className="folder-heading"><Icon name="chevronDown" size={12} /><span>Meine Aufgaben</span></div>
+                  <div className="pane-note"><Icon name="tasks" size={14} /> Aufgaben (dieser Computer) · {tasks.filter((t) => !t.done).length} offen</div>
+                </div>
+              )}
+              {navigation}
+            </div>
+            <div className="splitter" onPointerDown={(e) => dragFolders(e)} />
+          </>
+        )}
+
+        {module === 'mail' && (
+          <div className={`mail-area reading-${reading}`}>
+            <div className="list-wrap" style={reading === 'right' ? { width: listWidth } : reading === 'bottom' ? { height: listHeight } : undefined}>
+              <MessageList
+                items={items}
+                total={total}
+                loading={loading && items.length === 0}
+                folder={folder}
+                search={search}
+                filter={filter}
+                selected={selected}
+                onFilter={(f) => { setFilter(f); setLimit(50); }}
+                onSelect={selectMessage}
+                onOpen={openItem}
+                onFlag={(item) => setFlagged([item.id], !item.flagged)}
+                onDelete={(item) => removeMessages([item.id])}
+                onContextMenu={messageMenu}
+                onLoadMore={() => setLimit((l) => l + 50)}
+              />
+            </div>
+            {reading !== 'off' && (
+              <>
+                <div className={`splitter${reading === 'bottom' ? ' is-horizontal' : ''}`} onPointerDown={(e) => (reading === 'right' ? dragList(e) : dragListHeight(e, 'y'))} />
+                <ReadingPane
+                  accountId={accountId}
+                  message={message && selected.length === 1 ? message : null}
+                  loading={messageLoading}
+                  selectedCount={selected.length}
+                  onReply={() => respond('reply')}
+                  onReplyAll={() => respond('replyAll')}
+                  onForward={() => respond('forward')}
+                  onEditDraft={() => message && editDraft(message)}
+                  onError={setError}
+                />
+              </>
+            )}
+          </div>
+        )}
+        {module === 'calendar' && (
+          <CalendarView
+            date={calendarDate}
+            view={calendarView}
+            events={events}
+            onDate={setCalendarDate}
+            onOpen={(event) => setDialog({ kind: 'event', event })}
+            onCreate={(start, allDay) => setDialog({ kind: 'event', event: newEvent(start, allDay) })}
+          />
+        )}
+        {module === 'people' && (
+          <PeopleView
+            contacts={contacts}
+            selectedId={contactId}
+            search={searchInput}
+            onSelect={setContactId}
+            onEdit={(contact) => setDialog({ kind: 'contact', contact })}
+            onMail={(c) => newMail(formatAddress(c) + '; ')}
+          />
+        )}
+        {module === 'tasks' && (
+          <TasksView
+            tasks={tasks}
+            filter={taskFilter}
+            search={searchInput}
+            onChange={(task) => setTasks((list) => list.map((t) => (t.id === task.id ? task : t)))}
+            onEdit={(task) => setDialog({ kind: 'task', task })}
+            onAdd={(title) => setTasks((list) => [...list, { ...newTask(), id: uid(), title }])}
+          />
+        )}
+      </div>
+
+      <div className="statusbar">
+        {module === 'mail' ? (
+          <>
+            <span>Elemente: {search ? total : folder?.total ?? 0}</span>
+            {!search && <span>Ungelesen: {folder?.unread ?? 0}</span>}
+          </>
+        ) : (
+          <span>Elemente: {module === 'calendar' ? events.length : module === 'people' ? contacts.length : tasks.length}</span>
+        )}
+        <span className="statusbar-space" />
+        <span>{status}</span>
+        {account && <span>{account.demo ? 'Beispieldaten' : `Verbunden mit: ${account.serverUrl.replace(/^https?:\/\//, '')} (JMAP)`}</span>}
+      </div>
+
+      {error && (
+        <div className="toast" role="alert">
+          <Icon name="info" size={16} />
+          <span>{error}</span>
+          <button className="icon-button" onClick={() => setError('')} title="Schließen"><Icon name="close" size={12} /></button>
+        </div>
+      )}
+
+      {backstage && (
+        <Backstage
+          accounts={accounts}
+          onBack={() => setBackstage(false)}
+          onAddAccount={() => setDialog({ kind: 'account' })}
+          onRemoveAccount={removeAccount}
+        />
+      )}
+
+      {compose && accounts.find((a) => a.id === compose.accountId) && (
+        <Compose
+          key={compose.draftId || compose.answeredId || compose.forwardedId || 'new'}
+          init={compose}
+          account={accounts.find((a) => a.id === compose.accountId)!}
+          contacts={contacts}
+          onSend={sendDraft}
+          onSaveDraft={saveDraft}
+          onUpload={async (file) => backend.uploadAttachment(compose.accountId, file.name, file.type || 'application/octet-stream', await file.arrayBuffer())}
+          onClose={() => setCompose(null)}
+        />
+      )}
+
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+
+      {dialog?.kind === 'account' && (
+        <AccountDialog
+          first={booted && accounts.length === 0}
+          onAdd={addAccount}
+          onDemo={inApp && accounts.length === 0 ? () => { enableDemo(true); setDialog(null); loadAccounts().catch(fail); } : undefined}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'prompt' && <PromptDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'confirm' && <ConfirmDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'move' && (
+        <Modal title="Elemente verschieben" onClose={() => setDialog(null)} footer={<button className="button" onClick={() => setDialog(null)}>Abbrechen</button>}>
+          <p className="modal-text">Ausgewählte Elemente in diesen Ordner verschieben:</p>
+          <div className="move-list">
+            {flatFolders(accountFolders).map(({ folder: f, depth }) => (
+              <button
+                key={f.id}
+                style={{ paddingLeft: 10 + depth * 16 }}
+                disabled={f.id === current?.folderId && !search}
+                onClick={() => {
+                  setDialog(null);
+                  if (accountId) moveMessages(selected, { accountId, folderId: f.id });
+                }}
+              >
+                <Icon name="folder" size={15} /> {folderName(f)}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === 'shortcuts' && (
+        <Modal title="Tastenkombinationen" width={520} onClose={() => setDialog(null)} footer={<button className="button is-primary" onClick={() => setDialog(null)}>Schließen</button>}>
+          <table className="shortcuts"><tbody>{SHORTCUTS.map(([k, text]) => <tr key={k}><th>{k}</th><td>{text}</td></tr>)}</tbody></table>
+        </Modal>
+      )}
+      {dialog?.kind === 'event' && (
+        <EventDialog event={dialog.event} onSave={saveEvent} onDelete={(id) => { setEvents((list) => list.filter((e) => e.id !== id)); setDialog(null); }} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'contact' && (
+        <ContactDialog contact={dialog.contact} onSave={saveContact} onDelete={(id) => { setContacts((list) => list.filter((c) => c.id !== id)); setDialog(null); }} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'task' && (
+        <TaskDialog task={dialog.task} onSave={saveTask} onDelete={(id) => { setTasks((list) => list.filter((t) => t.id !== id)); setDialog(null); }} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  );
+}
