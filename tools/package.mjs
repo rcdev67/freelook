@@ -48,7 +48,8 @@ const [folder] = await packager({
   appVersion: pkg.version,
   appCopyright: 'GPL-3.0',
   win32metadata: { CompanyName: 'FreeLook', ProductName: 'FreeLook', FileDescription: 'FreeLook' },
-  ignore: (file) => !!file && (!keep.test(file) || file.startsWith('/dist-electron/test-')),
+  // Zwischenspeicher der Werkzeuge (node_modules/.vite und ähnliche) nennen Pfade des Rechners, auf dem gebaut wurde.
+  ignore: (file) => !!file && (!keep.test(file) || file.startsWith('/dist-electron/test-') || file.startsWith('/node_modules/.')),
 });
 console.log('  ' + path.relative(root, folder));
 
