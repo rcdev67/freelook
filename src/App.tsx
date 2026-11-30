@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { backend, enableDemo, inApp } from './backend';
-import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, Task } from './backend/types';
+import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, Task, UpdateInfo } from './backend/types';
 import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
 import { Compose, type ComposeInit } from './components/Compose';
 import { AccountDialog } from './components/Account';
@@ -114,7 +114,10 @@ export function App() {
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useStored<ReadingPosition>('readingPane', 'right');
   const [showFolders, setShowFolders] = useStored('folderPane', true);
-  const [storedSettings, setSettings] = useStored<Settings>('settings', DEFAULT_SETTINGS);
+  const [storedSettings, setSettings, settingsLoaded] = useStored<Settings>('settings', DEFAULT_SETTINGS);
+  const [version, setVersion] = useState('');
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updating, setUpdating] = useState(false);
   const settings = useMemo(() => withDefaults(storedSettings), [storedSettings]);
 
   // Das Design gilt für das ganze Dokument; „Wie das System“ folgt der Einstellung des Betriebssystems.
@@ -135,6 +138,43 @@ export function App() {
   const [calendarView, setCalendarView] = useState<CalendarViewMode>('workweek');
   const [contactId, setContactId] = useState<string | null>(null);
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('open');
+
+  useEffect(() => {
+    backend.version().then(setVersion).catch(() => undefined);
+  }, []);
+
+  // Beim Start und danach einmal am Tag nach einer neueren Fassung sehen, sofern der Nutzer das nicht abgestellt hat.
+  useEffect(() => {
+    if (!inApp || !settingsLoaded || !settings.updateCheck) return;
+    const look = () => backend.checkUpdate().then((found) => found && setUpdate(found)).catch(() => undefined);
+    void look();
+    const timer = setInterval(look, 24 * 3600_000);
+    return () => clearInterval(timer);
+  }, [settingsLoaded, settings.updateCheck]);
+
+  const searchUpdate = () => {
+    setStatus(t('Nach Updates wird gesucht …'));
+    backend
+      .checkUpdate()
+      .then((found) => {
+        setUpdate(found);
+        setStatus(found ? t('FreeLook {version} ist verfügbar.', { version: found.version }) : t('FreeLook ist auf dem neuesten Stand.'));
+      })
+      .catch((e) => {
+        setStatus('');
+        fail(e);
+      });
+  };
+
+  const installUpdate = () => {
+    if (!update) return;
+    if (!update.installable) return void backend.openUpdatePage(update).catch(fail);
+    setUpdating(true);
+    backend.installUpdate(update).catch((e) => {
+      setUpdating(false);
+      fail(e);
+    });
+  };
 
   const [folderWidth, dragFolders] = useResizable(240, 160, 420);
   const [listWidth, dragList] = useResizable(380, 260, 700);
@@ -630,6 +670,7 @@ export function App() {
       label: t('Hilfe'),
       buttons: [
         { id: 'shortcuts', label: t('Tasten-\nkombinationen'), icon: 'list', large: true, onClick: () => setDialog({ kind: 'shortcuts' }) },
+        { id: 'update', label: t('Nach Updates\nsuchen'), icon: 'download', large: true, onClick: inApp ? searchUpdate : undefined },
         { id: 'log', label: t('Protokoll\nanzeigen'), icon: 'file', large: true, title: t('Zeigt die Protokolldatei mit den Fehlermeldungen; sie enthält keine Kennwörter und keine Nachrichten.'), onClick: () => backend.openLog().catch(fail) },
         { id: 'about', label: t('Über\nFreeLook'), icon: 'info', large: true, onClick: () => setBackstage('about') },
       ],
@@ -828,6 +869,24 @@ export function App() {
         onTab={(id) => (id === 'file' ? setBackstage('info') : setTab(id))}
       />
 
+      {update && (
+        <div className="update-bar" role="status">
+          <Icon name="download" size={16} />
+          <span>
+            {updating
+              ? t('FreeLook {version} wird heruntergeladen. Danach startet der Installer, und FreeLook öffnet sich neu.', { version: update.version })
+              : t('FreeLook {version} ist verfügbar. Sie verwenden {current}.', { version: update.version, current: version })}
+          </span>
+          {!updating && (
+            <>
+              <button className="button is-primary" onClick={installUpdate}>{update.installable ? t('Jetzt installieren') : t('Zur Download-Seite')}</button>
+              <button className="button" onClick={() => void backend.openUpdatePage(update).catch(fail)}>{t('Was ist neu?')}</button>
+              <button className="button" onClick={() => setUpdate(null)}>{t('Später')}</button>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="workspace">
         {showFolders && (
           <>
@@ -965,6 +1024,7 @@ export function App() {
       {backstage && (
         <Backstage
           accounts={accounts}
+          version={version}
           page={backstage}
           accountId={accountId}
           settings={settings}

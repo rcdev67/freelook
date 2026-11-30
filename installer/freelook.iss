@@ -53,4 +53,4 @@ Name: "{autoprograms}\FreeLook"; Filename: "{app}\FreeLook.exe"; AppUserModelID:
 Name: "{autodesktop}\FreeLook"; Filename: "{app}\FreeLook.exe"; Tasks: desktopicon; AppUserModelID: "org.freelook.app"
 
 [Run]
-Filename: "{app}\FreeLook.exe"; Description: "{cm:LaunchProgram,FreeLook}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\FreeLook.exe"; Description: "{cm:LaunchProgram,FreeLook}"; Flags: nowait postinstall

@@ -22,6 +22,8 @@ export interface Settings {
   attachReminder: boolean;
   /** Obergrenze für alle Anlagen einer Nachricht zusammen, in Megabyte. */
   maxAttachMb: number;
+  /** Beim Start nach einer neueren Fassung suchen. Dazu wird GitHub gefragt. */
+  updateCheck: boolean;
   /** Signatur je Konto. */
   signatures: Record<string, Signature>;
 }
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoImages: false,
   attachReminder: true,
   maxAttachMb: 25,
+  updateCheck: true,
   signatures: {},
 };
 

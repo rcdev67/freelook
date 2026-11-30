@@ -31,6 +31,8 @@ function Check(props: { label: string; note?: string; checked: boolean; onChange
 /** Die Ansicht hinter dem Reiter „Datei“: Konten, Optionen und Angaben zum Programm. */
 export function Backstage(props: {
   accounts: AccountInfo[];
+  /** Die laufende Version des Programms. */
+  version: string;
   /** Die Seite, die beim Öffnen gezeigt wird. */
   page: BackstagePage;
   /** Das Konto, dessen Signatur zuerst gezeigt wird. */
@@ -89,6 +91,12 @@ export function Backstage(props: {
               </select>
             </label>
             <p className="backstage-text">{t('Nach einem Wechsel der Sprache wird das Fenster neu geladen.')}</p>
+            <Check
+              label={t('Beim Start nach Updates suchen')}
+              note={t('FreeLook fragt dazu die Projektseite auf GitHub nach der neuesten Version. Installiert wird nur nach Ihrer Bestätigung.')}
+              checked={settings.updateCheck}
+              onChange={(v) => set('updateCheck', v)}
+            />
           </>
         )}
 
@@ -174,7 +182,7 @@ export function Backstage(props: {
             <p className="backstage-text">{t('FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein europäisches Projekt aus Deutschland. Beiträge und Anregungen sind von überall willkommen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.')}</p>
-            <p className="backstage-text">{t('Version 0.3.1')}</p>
+            <p className="backstage-text">{t('Version {version}', { version: props.version })}</p>
           </>
         )}
       </div>

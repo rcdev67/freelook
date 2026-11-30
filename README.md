@@ -18,7 +18,7 @@ Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.3.1)
+## Stand (Version 0.3.2)
 
 **Vorhanden:**
 
@@ -43,6 +43,10 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - Bedienung wie im klassischen Outlook: Menüband mit Reitern, Kontextmenüs,
   Mehrfachauswahl mit Strg und Umschalt, die gewohnten Tastenkombinationen
   (Hilfe → Tastenkombinationen).
+- **Updates:** FreeLook sieht beim Start und danach täglich nach, ob es auf
+  GitHub eine neuere Fassung gibt, und bietet sie an. Unter Windows lädt es
+  den Installer auf Wunsch selbst und richtet ihn ein; installiert wird nie
+  ohne Bestätigung. Abschalten lässt sich die Suche unter Datei → Allgemein.
 - **Für den Alltag:** Installer für Windows, Benachrichtigung bei neuer Post,
   und ein Protokoll der Fehlermeldungen (Hilfe → Protokoll anzeigen), das
   weder Kennwörter noch Nachrichten enthält.
@@ -73,8 +77,7 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 3. Anmeldung über OAuth (Microsoft, Google)
 4. Unterhaltungsansicht, Kategorien, Regeln, Abwesenheitsnotiz, Drucken
 5. Besprechungsanfragen, Offline-Speicher, eigenes Fenster je Nachricht
-6. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer,
-   Updates aus der App
+6. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
 7. Weitere Sprachen
 
 ## Installieren
@@ -105,6 +108,24 @@ Das Ergebnis liegt unter `release/`: der Programmordner und daraus der
 Installer für Windows (wenn Inno Setup 6 installiert ist) bzw. das Archiv für
 Linux. Für macOS gibt es noch kein Paket; es muss auf einem Mac gebaut und von
 Apple beglaubigt werden.
+
+## Eine neue Fassung veröffentlichen
+
+Die Update-Suche liest das neueste Release des Projekts auf GitHub. Eine
+Fassung gilt also erst als veröffentlicht, wenn es dieses Release gibt:
+
+1. Version in `package.json` erhöhen, committen, pushen.
+2. `npm run package` und `npm run package -- linux`.
+3. Release anlegen, die Marke heißt `v<Version>`:
+
+```
+gh release create v0.4.0 release/FreeLook_Setup_0.4.0.exe release/FreeLook-0.4.0-linux-x64.tar.gz --title "FreeLook 0.4.0" --notes "Was neu ist"
+```
+
+Die Dateien müssen genau so heißen, wie `npm run package` sie erzeugt; daran
+erkennt das Programm den Installer. Vorabfassungen (`--prerelease`) und
+Entwürfe bietet es nicht an. Der Text des Releases erscheint unter
+„Was ist neu?“.
 
 ## Bauen und starten
 
@@ -162,6 +183,8 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `installer/freelook.iss` | Vorlage des Installers (Inno Setup 6) |
 | `installer/linux/` | Starter-Eintrag und Hinweise für das Linux-Archiv |
 | `tools/make-icon.py` | Erzeugt das Programmsymbol in `build/` |
+| `electron/update.ts` | Sucht nach einer neueren Fassung und richtet sie ein |
+| `tools/test-update.ts` | Prüft die Auswertung der Update-Suche (`npm run test:update`) |
 | `tools/test-imap.ts` | Prüft die IMAP/SMTP-Anbindung gegen Testserver (`npm run test:imap`) |
 
 Die Oberfläche spricht ausschließlich mit der Schnittstelle `Backend`. Im

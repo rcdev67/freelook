@@ -105,6 +105,10 @@ const store = new Map<string, unknown>();
 
 export const demoBackend: Backend = {
   setLanguage: () => Promise.resolve(),
+  version: () => Promise.resolve('0.0.0'),
+  checkUpdate: () => Promise.resolve(null),
+  installUpdate: () => Promise.resolve(),
+  openUpdatePage: () => Promise.resolve(),
   openLog: () => Promise.reject(new Error(t('Ein Protokoll gibt es nur in der installierten App.'))),
   accounts: () => wait([DEMO_ACCOUNT]),
   discover: (email) =>

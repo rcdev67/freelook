@@ -496,3 +496,9 @@ input, textarea, select { font: inherit; color: inherit; }
 .is-compact .list-group { height: 24px; }
 .is-compact .task-row { height: 30px; }
 .is-compact .people-row { padding-top: 4px; padding-bottom: 4px; }
+
+/* ---- Hinweis auf ein Update --------------------------------------------- */
+
+.update-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 8px 6px; padding: 6px 10px 6px 12px; border-radius: 6px; background: var(--brand-faint); border: 1px solid var(--brand-light); color: var(--text); }
+.update-bar > span { flex: 1; }
+.update-bar .icon { color: var(--brand); }

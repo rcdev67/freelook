@@ -458,9 +458,30 @@ export const en: Record<string, string> = {
   'Zeigt die Protokolldatei mit den Fehlermeldungen; sie enthält keine Kennwörter und keine Nachrichten.':
     'Shows the log file with the error messages; it contains no passwords and no messages.',
   'Ein Protokoll gibt es nur in der installierten App.': 'A log only exists in the installed app.',
-  'Version 0.3.1': 'Version 0.3.1',
   'Optionen': 'Options',
   'Später einrichten': 'Set up later',
   'Signatur an der Schreibmarke einfügen': 'Insert the signature at the cursor',
   'Noch keine Signatur hinterlegt – hier legen Sie eine an': 'No signature yet – create one here',
+
+  // ---- Updates (Version 0.3.2) ------------------------------------------------
+  'Version {version}': 'Version {version}',
+  'Beim Start nach Updates suchen': 'Check for updates on start',
+  'FreeLook fragt dazu die Projektseite auf GitHub nach der neuesten Version. Installiert wird nur nach Ihrer Bestätigung.':
+    'For this FreeLook asks the project page on GitHub for the latest version. Nothing is installed without your confirmation.',
+  'Nach Updates\nsuchen': 'Check for\nUpdates',
+  'Nach Updates wird gesucht …': 'Checking for updates …',
+  'FreeLook {version} ist verfügbar.': 'FreeLook {version} is available.',
+  'FreeLook ist auf dem neuesten Stand.': 'FreeLook is up to date.',
+  'FreeLook {version} ist verfügbar. Sie verwenden {current}.': 'FreeLook {version} is available. You are using {current}.',
+  'FreeLook {version} wird heruntergeladen. Danach startet der Installer, und FreeLook öffnet sich neu.':
+    'FreeLook {version} is being downloaded. The installer then starts, and FreeLook reopens.',
+  'Jetzt installieren': 'Install Now',
+  'Zur Download-Seite': 'Go to Download Page',
+  'Was ist neu?': 'What’s New?',
+  'Später': 'Later',
+  'Die Suche nach Updates hat den Server nicht erreicht.': 'The update check could not reach the server.',
+  'Die Suche nach Updates ist gescheitert ({status}).': 'The update check failed ({status}).',
+  'Für dieses System gibt es kein Update, das sich von selbst einrichten lässt.': 'There is no update for this system that can install itself.',
+  'Das Update ließ sich nicht herunterladen ({status}).': 'The update could not be downloaded ({status}).',
+  'Das heruntergeladene Update ist unvollständig oder verändert und wird nicht installiert.': 'The downloaded update is incomplete or altered and will not be installed.',
 };

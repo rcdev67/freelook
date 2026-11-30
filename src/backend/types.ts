@@ -143,6 +143,18 @@ export interface ListResult {
   total: number;
 }
 
+/** Eine neuere Fassung von FreeLook, wie sie die Suche nach Updates meldet. */
+export interface UpdateInfo {
+  version: string;
+  /** Der Text des Releases: was neu ist. */
+  notes: string;
+  /** Die Seite des Releases im Netz. */
+  page: string;
+  asset: { name: string; url: string; size: number; digest: string | null } | null;
+  /** Kann das Programm das Update selbst herunterladen und einrichten? */
+  installable: boolean;
+}
+
 export interface Backend {
   /** Teilt dem Hauptprozess die Sprache der Oberfläche mit, damit seine Meldungen dazu passen. */
   setLanguage(lang: 'de' | 'en'): Promise<void>;
@@ -170,6 +182,14 @@ export interface Backend {
   /** Fragt nach einem Ordner und legt alle Anlagen dort ab. Liefert die Zahl der gespeicherten Dateien. */
   saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
+  /** Die laufende Version des Programms. */
+  version(): Promise<string>;
+  /** Sucht nach einer neueren Fassung; null, wenn es keine gibt. */
+  checkUpdate(): Promise<UpdateInfo | null>;
+  /** Lädt das Update, startet den Installer und beendet das Programm. */
+  installUpdate(info: UpdateInfo): Promise<void>;
+  /** Öffnet die Seite des Releases im Browser. */
+  openUpdatePage(info: UpdateInfo): Promise<void>;
   /** Zeigt die Protokolldatei im Dateimanager. */
   openLog(): Promise<void>;
   storeGet(key: string): Promise<unknown>;

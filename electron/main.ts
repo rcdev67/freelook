@@ -7,7 +7,8 @@ import { discover } from './discover';
 import { setLang, t } from './i18n';
 import { ImapClient } from './imap';
 import { JmapClient, normalizeUrl } from './jmap';
-import type { AccountInfo, Attachment, Draft, ListOptions, NewAccount, ServerSettings } from '../src/backend/types';
+import { checkUpdate, downloadAndRun, REPOSITORY } from './update';
+import type { AccountInfo, Attachment, Draft, ListOptions, NewAccount, ServerSettings, UpdateInfo } from '../src/backend/types';
 
 interface StoredAccount extends AccountInfo {
   settings: ServerSettings;
@@ -237,6 +238,22 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
   },
 
   uploadAttachment: async (accountId: string, name: string, type: string, data: ArrayBuffer) => client(accountId).upload(name, type, data),
+
+  version: async () => app.getVersion(),
+
+  checkUpdate: async () => checkUpdate(app.getVersion()),
+
+  async installUpdate(info: UpdateInfo) {
+    await downloadAndRun(info, path.join(app.getPath('temp'), 'FreeLook-Update'));
+    log(`Update auf ${info.version} gestartet`);
+    // Der Installer ersetzt die Programmdateien; dafür muss FreeLook beendet sein.
+    setTimeout(() => app.quit(), 500);
+  },
+
+  async openUpdatePage(info: UpdateInfo) {
+    // Nur Seiten dieses Projekts, gleich was die Oberfläche übergibt.
+    if (info.page.startsWith(`https://github.com/${REPOSITORY}/releases/`)) await shell.openExternal(info.page);
+  },
 
   /** Zeigt die Protokolldatei im Dateimanager, damit sie sich für eine Fehlermeldung mitschicken lässt. */
   async openLog() {
