@@ -102,18 +102,21 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
-2. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
+2. Konten exportieren und importieren: Alle eingerichteten Konten in eine
+   Datei schreiben und auf einem anderen Rechner nach der Installation von
+   FreeLook wieder einlesen, sodass dort dieselben Konten vorhanden sind
+3. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
    (und JMAP, wo ein Server es anbietet)
-3. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard)
-4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
-5. Offline-Speicher: lesen und schreiben ohne Verbindung
-6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
+4. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard)
+5. Verschlüsselung und Signatur (OpenPGP, S/MIME)
+6. Offline-Speicher: lesen und schreiben ohne Verbindung
+7. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
    Office-Dateien, Nachrichten in eigenen Fenstern, Besprechungsanfragen
-7. Anmeldung über OAuth für IMAP, als Brücke während eines Umzugs (kein Muss)
-8. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
+8. Anmeldung über OAuth für IMAP, als Brücke während eines Umzugs (kein Muss)
+9. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
    zusätzliche Funktionen einfach einbinden lassen
-9. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
-10. Weitere Sprachen
+10. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
+11. Weitere Sprachen
 
 **Nicht vorgesehen:** eine Anbindung an Microsoft Exchange. Warum, steht unter
 „Entscheidungen“.

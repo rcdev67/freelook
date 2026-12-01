@@ -97,20 +97,23 @@ Outlook is a trademark of Microsoft Corporation.
 **Still missing** (planned in this order):
 
 1. Testing against real mailboxes (IMAP providers, JMAP servers)
-2. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
+2. Exporting and importing accounts: write all accounts that are set up to a
+   file and read it in again on another computer after installing FreeLook,
+   so that the same accounts exist there
+3. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
    JMAP where a server offers it)
-3. Migration help for appointments and contacts (from Outlook data file, ICS,
+4. Migration help for appointments and contacts (from Outlook data file, ICS,
    vCard)
-4. Encryption and signing (OpenPGP, S/MIME)
-5. Offline storage: reading and writing without a connection
-6. Rules and out-of-office reply on the server (Sieve), preview for Office
+5. Encryption and signing (OpenPGP, S/MIME)
+6. Offline storage: reading and writing without a connection
+7. Rules and out-of-office reply on the server (Sieve), preview for Office
    files, messages in windows of their own, meeting requests
-7. Sign-in over OAuth for IMAP, as a bridge during a migration (not a must)
-8. A plugin interface that makes it easy to integrate functions of other
+8. Sign-in over OAuth for IMAP, as a bridge during a migration (not a must)
+9. A plugin interface that makes it easy to integrate functions of other
    programs and additional functions
-9. A package for macOS, real Linux packages (AppImage, .deb), a signed
+10. A package for macOS, real Linux packages (AppImage, .deb), a signed
    installer
-10. Further languages
+11. Further languages
 
 **Not planned:** a connection to Microsoft Exchange. The reasons are under
 “Decisions”.
