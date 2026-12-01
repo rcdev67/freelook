@@ -156,7 +156,10 @@ export interface ListResult {
 
 /** Auftrag, Ordner eines Kontos in ein anderes zu übernehmen. */
 export interface ImportRequest {
-  sourceAccountId: string;
+  /** Die Quelle ist ein Konto, das in FreeLook eingerichtet ist … */
+  sourceAccountId?: string;
+  /** … oder ein Postfach, das nur für den Import verbunden wurde (siehe openImportSource). */
+  sourceToken?: string;
   targetAccountId: string;
   /** Die Ordner der Quelle, die übernommen werden. */
   folderIds: string[];
@@ -239,6 +242,12 @@ export interface Backend {
   /** Fragt nach einem Ordner und legt alle Anlagen dort ab. Liefert die Zahl der gespeicherten Dateien. */
   saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
+  /**
+   * Verbindet ein altes Postfach nur für einen Import. Es wird kein Konto daraus, und seine Zugangsdaten
+   * werden nicht gespeichert. Ohne Servereinstellungen ermittelt FreeLook sie aus der Adresse.
+   */
+  openImportSource(input: { email: string; password: string; settings?: ServerSettings }): Promise<{ token: string; folders: Folder[] }>;
+  closeImportSource(token: string): Promise<void>;
   /** Übernimmt Ordner eines Kontos in ein anderes. Läuft, bis alles kopiert oder abgebrochen ist. */
   startImport(request: ImportRequest): Promise<ImportSummary>;
   cancelImport(): Promise<void>;

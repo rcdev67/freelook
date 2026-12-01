@@ -21,7 +21,7 @@ version 3. Contributions, ideas and help are welcome.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.6.0)
+## Status (version 0.6.1)
 
 **Available:**
 
@@ -53,11 +53,13 @@ Outlook is a trademark of Microsoft Corporation.
 - **Rules:** move, categorize, flag, mark as read or delete new mail in the
   inbox by sender, recipient or subject. The rules run in the program, not on
   the server.
-- **Migration:** take over the mail of another mailbox (Folder → Take Over
-  Mailbox). The old mailbox is set up as a further account; FreeLook copies
-  the selected folders with date, read status, flags and categories. The old
-  mailbox stays unchanged, and a repeated run skips what has already been
-  copied.
+- **Import old mail:** when you set up an account you can choose to bring the
+  mail from your previous mailbox along; for existing accounts it is under
+  File or Folder → “Import Old Mail”. You only enter the address and password
+  of the old mailbox. No account is created in FreeLook for it, and its
+  credentials are not saved. FreeLook copies the selected folders with date,
+  read status, flags and categories; the old mailbox stays unchanged, and a
+  repeated run skips what has already been copied.
 - **Attachments:** attach (also by dragging or from the clipboard), save one
   by one or all at once, preview for pictures, text files and PDF, a reminder
   before sending when the text mentions an attachment and none is attached, a

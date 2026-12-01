@@ -22,7 +22,7 @@ Version 3. Beiträge, Anregungen und Hilfe sind willkommen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.6.0)
+## Stand (Version 0.6.1)
 
 **Vorhanden:**
 
@@ -56,10 +56,13 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - **Regeln:** Neue Post im Posteingang nach Absender, Empfänger oder Betreff
   verschieben, kategorisieren, kennzeichnen, als gelesen markieren oder
   löschen. Die Regeln laufen im Programm, nicht auf dem Server.
-- **Umzug:** Die Post eines anderen Postfachs übernehmen (Ordner → Postfach
-  übernehmen). Das alte Postfach wird als weiteres Konto eingerichtet;
+- **Alte Mails importieren:** Beim Anlegen eines Kontos lässt sich wählen, dass
+  die Post aus dem bisherigen Postfach mitkommt; für vorhandene Konten geht
+  es unter Datei oder Ordner → „Alte Mails importieren“. Anzugeben sind nur
+  Adresse und Kennwort des alten Postfachs. Es wird dafür kein Konto in
+  FreeLook angelegt, und seine Zugangsdaten werden nicht gespeichert.
   FreeLook kopiert die gewählten Ordner mit Datum, Gelesen-Status,
-  Kennzeichnung und Kategorien. Das alte Postfach bleibt unverändert, und ein
+  Kennzeichnung und Kategorien; das alte Postfach bleibt unverändert, und ein
   wiederholter Lauf überspringt, was schon kopiert ist.
 - **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
   oder alle auf einmal speichern, Vorschau für Bilder, Textdateien und PDF,

@@ -42,7 +42,7 @@ export function Backstage(props: {
   onBack: () => void;
   onAddAccount: () => void;
   /** Öffnet den Dialog, der die Post eines anderen Kontos übernimmt. */
-  onImport: () => void;
+  onImport: (accountId?: string) => void;
   onRemoveAccount: (account: AccountInfo) => void;
 }) {
   const { settings } = props;
@@ -75,14 +75,13 @@ export function Backstage(props: {
                     {account.demo ? t('Beispieldaten, nichts davon wird gespeichert') : `${account.protocol === 'imap' ? 'IMAP/SMTP' : 'JMAP'} · ${account.serverUrl.replace(/^https?:\/\//, '')}`}
                   </div>
                 </div>
+                {!account.demo && <button className="button" onClick={() => props.onImport(account.id)}><Icon name="download" size={14} /> {t('Alte Mails importieren')}</button>}
                 {!account.demo && <button className="button" onClick={() => props.onRemoveAccount(account)}>{t('Konto entfernen')}</button>}
               </div>
             ))}
             {real.length === 0 && <p className="backstage-text">{t('Noch ist kein Postfach verbunden.')}</p>}
             <button className="button is-primary backstage-add" onClick={props.onAddAccount}><Icon name="plus" size={14} /> {t('Konto hinzufügen')}</button>
-            <h2 className="backstage-sub">{t('Umzug')}</h2>
-            <p className="backstage-text">{t('Alte Post mitnehmen: Richten Sie das bisherige Postfach als weiteres Konto ein, dann kopiert FreeLook seine Ordner in das neue.')}</p>
-            <button className="button" onClick={props.onImport}><Icon name="download" size={14} /> {t('Postfach übernehmen …')}</button>
+            <p className="backstage-text backstage-hint">{t('„Alte Mails importieren“ holt die Post aus Ihrem bisherigen Postfach in das jeweilige Konto. Sie geben dafür nur Adresse und Kennwort des alten Postfachs an.')}</p>
           </>
         )}
 

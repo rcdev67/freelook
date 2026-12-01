@@ -19,6 +19,8 @@ interface StoredAccount extends AccountInfo {
 
 let win: BrowserWindow | null = null;
 const clients = new Map<string, MailClient>();
+/** Alte Postfächer, die nur für einen Import verbunden sind. Sie stehen in keiner Datei. */
+const importSources = new Map<string, MailClient>();
 let importRunning = false;
 let importCancelled = false;
 /** Kennwörter, die sich auf diesem System nicht verschlüsselt ablegen lassen, gelten nur bis zum Beenden. */
@@ -332,15 +334,42 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
 
   uploadAttachment: async (accountId: string, name: string, type: string, data: ArrayBuffer) => client(accountId).upload(name, type, data),
 
+  /**
+   * Verbindet ein altes Postfach nur für einen Import. Gebraucht wird allein
+   * der Empfang; ein Server für den Versand ist dafür nicht nötig.
+   */
+  async openImportSource(input: { email: string; password: string; settings?: ServerSettings }) {
+    let source: MailClient;
+    if (input.settings) {
+      const settings: ServerSettings = input.settings.protocol === 'jmap'
+        ? { protocol: 'jmap', username: input.settings.username, jmapUrl: normalizeUrl(input.settings.jmapUrl || '') }
+        : input.settings;
+      source = createClient(settings, input.password, input.email, '');
+      await source.connect();
+    } else {
+      ({ client: source } = await autoSetup({ name: '', email: input.email, password: input.password }));
+    }
+    const token = randomUUID();
+    importSources.set(token, source);
+    return { token, folders: await source.folders() };
+  },
+
+  async closeImportSource(token: string) {
+    importSources.get(token)?.close();
+    importSources.delete(token);
+  },
+
   /** Übernimmt Ordner eines Kontos in ein anderes. Den Fortschritt erfährt die Oberfläche laufend über eine Meldung. */
   async startImport(request: ImportRequest) {
     if (importRunning) throw new Error(t('Es läuft bereits ein Import.'));
     if (request.sourceAccountId === request.targetAccountId) throw new Error(t('Quelle und Ziel müssen verschiedene Konten sein.'));
+    const source = request.sourceToken ? importSources.get(request.sourceToken) : request.sourceAccountId ? client(request.sourceAccountId) : undefined;
+    if (!source) throw new Error(t('Das alte Postfach ist nicht mehr verbunden. Bitte noch einmal verbinden.'));
     importRunning = true;
     importCancelled = false;
     try {
       const summary = await runImport(
-        client(request.sourceAccountId),
+        source,
         client(request.targetAccountId),
         request,
         (progress) => win?.webContents.send('freelook:import', progress),

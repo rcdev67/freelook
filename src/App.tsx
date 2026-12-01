@@ -36,7 +36,7 @@ type DialogState =
   | { kind: 'categories' }
   | { kind: 'rules' }
   | { kind: 'outbox' }
-  | { kind: 'import' }
+  | { kind: 'import'; targetId?: string }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
@@ -793,13 +793,15 @@ export function App() {
   };
 
   // ---- Konten -------------------------------------------------------------
-  const addAccount = async (input: NewAccount) => {
-    await backend.addAccount(input);
+  const addAccount = async (input: NewAccount, importAfter: boolean) => {
+    const created = await backend.addAccount(input);
     enableDemo(false);
     setDialog(null);
     setBackstage(null);
     setCurrent(null);
     await loadAccounts();
+    // Gleich im Anschluss die alte Post holen, wenn das beim Anlegen so gewählt wurde.
+    if (importAfter) setDialog({ kind: 'import', targetId: created.id });
   };
 
   const removeAccount = (a: AccountInfo) =>
@@ -942,8 +944,8 @@ export function App() {
         {
           label: t('Umzug'),
           buttons: [{
-            id: 'import', label: t('Postfach\nübernehmen'), icon: 'download', large: true, tone: 'blue',
-            title: t('Die Post eines anderen Kontos in dieses Postfach kopieren'), onClick: () => setDialog({ kind: 'import' }),
+            id: 'import', label: t('Alte Mails\nimportieren'), icon: 'download', large: true, tone: 'blue',
+            title: t('Die Post aus Ihrem bisherigen Postfach in dieses Konto holen'), onClick: () => setDialog({ kind: 'import' }),
           }],
         },
         { label: t('Neu'), buttons: [{ id: 'new', label: t('Neuer\nOrdner'), icon: 'folderPlus', large: true, tone: 'orange', onClick: id ? () => createFolder(id, folder && !folder.role ? folder : null) : undefined }] },
@@ -1292,7 +1294,7 @@ export function App() {
           onSettings={setSettings}
           onBack={() => setBackstage(null)}
           onAddAccount={() => setDialog({ kind: 'account' })}
-          onImport={() => { setBackstage(null); setDialog({ kind: 'import' }); }}
+          onImport={(id) => { setBackstage(null); setDialog({ kind: 'import', targetId: id }); }}
           onRemoveAccount={removeAccount}
         />
       )}
@@ -1382,7 +1384,7 @@ export function App() {
         <ImportDialog
           accounts={accounts.filter((a) => !a.demo)}
           folders={folders}
-          targetId={accountId}
+          targetId={dialog.targetId || accountId}
           progress={importProgress}
           onRunning={(running) => {
             importing.current = running;
@@ -1392,7 +1394,6 @@ export function App() {
             refreshFolders(id).catch(() => undefined);
             setReload((n) => n + 1);
           }}
-          onAddAccount={() => setDialog({ kind: 'account' })}
           onClose={() => setDialog(null)}
         />
       )}

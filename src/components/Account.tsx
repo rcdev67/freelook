@@ -73,7 +73,8 @@ function SecuritySelect(props: { value: Security; onChange: (value: Security) =>
 
 export function AccountDialog(props: {
   first: boolean;
-  onAdd: (account: NewAccount) => Promise<void>;
+  /** Legt das Konto an. Mit importAfter öffnet sich danach der Import alter Mails für dieses Konto. */
+  onAdd: (account: NewAccount, importAfter: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
@@ -85,6 +86,7 @@ export function AccountDialog(props: {
   const [advanced, setAdvanced] = useState(false);
   const [edited, setEdited] = useState(false);
   const [help, setHelp] = useState(false);
+  const [importAfter, setImportAfter] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(0);
@@ -127,7 +129,7 @@ export function AccountDialog(props: {
     setBusy(true);
     setError('');
     try {
-      await props.onAdd({ name: name.trim() || address, email: address, password, settings: advanced ? toSettings(manual, address) : undefined });
+      await props.onAdd({ name: name.trim() || address, email: address, password, settings: advanced ? toSettings(manual, address) : undefined }, importAfter);
     } catch (e) {
       setError((e as Error).message);
       // Was automatisch nicht ging, lässt sich von Hand nachbessern; die gefundenen Werte stehen schon drin.
@@ -174,6 +176,14 @@ export function AccountDialog(props: {
       {found?.hint && <div className="account-hint"><Icon name="info" size={14} /><span>{found.hint}</span></div>}
       <label className="field"><span>{t('Kennwort')}</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} /></label>
       <label className="field"><span>{t('Ihr Name')}</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('So sehen ihn die Empfänger')} /></label>
+
+      <label className="field is-check account-import">
+        <input type="checkbox" checked={importAfter} onChange={(e) => setImportAfter(e.target.checked)} />
+        <span>
+          {t('Alte Mails aus einem anderen Postfach importieren')}
+          <small>{t('Nach dem Verbinden fragt FreeLook nach Ihrem bisherigen Postfach und holt die Post von dort.')}</small>
+        </span>
+      </label>
 
       <div className="account-links">
         <button onClick={() => setAdvanced((a) => !a)}><Icon name={advanced ? 'chevronDown' : 'chevronRight'} size={12} /> {t('Servereinstellungen von Hand')}</button>
