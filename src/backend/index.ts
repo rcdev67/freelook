@@ -47,7 +47,7 @@ export const backend: Backend = new Proxy({} as Backend, {
         return demoEnabled ? [...real, DEMO_ACCOUNT] : real;
       };
     }
-    if (method === 'addAccount' || method === 'discover' || method === 'openLog' || method === 'startImport' || method === 'openImportSource' || method === 'closeImportSource' || method === 'cancelImport' || method === 'printHtml' || method === 'version' || method === 'checkUpdate' || method === 'installUpdate' || method === 'openUpdatePage' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
+    if (method === 'addAccount' || method === 'discover' || method === 'openLog' || method === 'startImport' || method === 'openImportFiles' || method === 'closeImportSource' || method === 'cancelImport' || method === 'printHtml' || method === 'version' || method === 'checkUpdate' || method === 'installUpdate' || method === 'openUpdatePage' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
       return (...args: unknown[]) => ((inApp ? ipc : demoBackend)[method] as (...a: unknown[]) => unknown)(...args);
     }
     return (accountId: string, ...rest: unknown[]) =>

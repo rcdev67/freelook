@@ -154,14 +154,12 @@ export interface ListResult {
   total: number;
 }
 
-/** Auftrag, Ordner eines Kontos in ein anderes zu übernehmen. */
+/** Auftrag, Ordner aus einer geöffneten Exportdatei in ein Konto zu übernehmen. */
 export interface ImportRequest {
-  /** Die Quelle ist ein Konto, das in FreeLook eingerichtet ist … */
-  sourceAccountId?: string;
-  /** … oder ein Postfach, das nur für den Import verbunden wurde (siehe openImportSource). */
-  sourceToken?: string;
+  /** Die geöffnete Exportdatei, wie openImportFiles sie liefert. */
+  sourceToken: string;
   targetAccountId: string;
-  /** Die Ordner der Quelle, die übernommen werden. */
+  /** Die Ordner der Exportdatei, die übernommen werden. */
   folderIds: string[];
   /** Nachrichten überspringen, die im Ziel schon liegen (erkannt an der Message-ID). */
   skipExisting: boolean;
@@ -243,12 +241,12 @@ export interface Backend {
   saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
   /**
-   * Verbindet ein altes Postfach nur für einen Import. Es wird kein Konto daraus, und seine Zugangsdaten
-   * werden nicht gespeichert. Ohne Servereinstellungen ermittelt FreeLook sie aus der Adresse.
+   * Lässt den Nutzer eine Exportdatei wählen (Outlook-Datendatei, mbox, .eml) oder einen Ordner mit
+   * .eml-Dateien und liest, welche Ordner darin liegen. Liefert null, wenn er abbricht.
    */
-  openImportSource(input: { email: string; password: string; settings?: ServerSettings }): Promise<{ token: string; folders: Folder[] }>;
+  openImportFiles(mode: 'files' | 'folder'): Promise<{ token: string; name: string; folders: Folder[] } | null>;
   closeImportSource(token: string): Promise<void>;
-  /** Übernimmt Ordner eines Kontos in ein anderes. Läuft, bis alles kopiert oder abgebrochen ist. */
+  /** Übernimmt Ordner aus einer geöffneten Exportdatei in ein Konto. Läuft, bis alles kopiert oder abgebrochen ist. */
   startImport(request: ImportRequest): Promise<ImportSummary>;
   cancelImport(): Promise<void>;
   /** Die laufende Version des Programms. */

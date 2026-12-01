@@ -590,3 +590,5 @@ input, textarea, select { font: inherit; color: inherit; }
 .account-import input { margin-top: 3px; }
 .account-import small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--text-soft); }
 .backstage-hint { margin-top: 18px; }
+
+.import-source { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px 120px; }

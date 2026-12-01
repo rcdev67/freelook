@@ -6,7 +6,8 @@ import type { MailClient } from './client';
 import { discover } from './discover';
 import { setLang, t } from './i18n';
 import { ImapClient } from './imap';
-import { runImport } from './import';
+import { openDirectory, openFiles } from './files';
+import { runImport, type ImportSource } from './import';
 import { JmapClient, normalizeUrl } from './jmap';
 import { checkUpdate, downloadAndRun, REPOSITORY } from './update';
 import type { AccountInfo, Attachment, Draft, ImportRequest, ListOptions, NewAccount, ServerSettings, UpdateInfo } from '../src/backend/types';
@@ -19,8 +20,8 @@ interface StoredAccount extends AccountInfo {
 
 let win: BrowserWindow | null = null;
 const clients = new Map<string, MailClient>();
-/** Alte Postfächer, die nur für einen Import verbunden sind. Sie stehen in keiner Datei. */
-const importSources = new Map<string, MailClient>();
+/** Exportdateien, die für einen Import geöffnet sind. */
+const importSources = new Map<string, ImportSource>();
 let importRunning = false;
 let importCancelled = false;
 /** Kennwörter, die sich auf diesem System nicht verschlüsselt ablegen lassen, gelten nur bis zum Beenden. */
@@ -335,23 +336,26 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
   uploadAttachment: async (accountId: string, name: string, type: string, data: ArrayBuffer) => client(accountId).upload(name, type, data),
 
   /**
-   * Verbindet ein altes Postfach nur für einen Import. Gebraucht wird allein
-   * der Empfang; ein Server für den Versand ist dafür nicht nötig.
+   * Lässt den Nutzer eine Exportdatei wählen und liest, welche Ordner darin
+   * liegen. Die Datei bleibt geöffnet, bis der Import-Dialog sie schließt.
    */
-  async openImportSource(input: { email: string; password: string; settings?: ServerSettings }) {
-    let source: MailClient;
-    if (input.settings) {
-      const settings: ServerSettings = input.settings.protocol === 'jmap'
-        ? { protocol: 'jmap', username: input.settings.username, jmapUrl: normalizeUrl(input.settings.jmapUrl || '') }
-        : input.settings;
-      source = createClient(settings, input.password, input.email, '');
-      await source.connect();
-    } else {
-      ({ client: source } = await autoSetup({ name: '', email: input.email, password: input.password }));
-    }
+  async openImportFiles(mode: 'files' | 'folder') {
+    if (!win) return null;
+    const choice = await dialog.showOpenDialog(win, mode === 'folder'
+      ? { title: t('Ordner mit .eml-Dateien wählen'), properties: ['openDirectory'] }
+      : {
+        title: t('Exportdatei wählen'),
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: t('Exportdateien (Outlook, mbox, EML)'), extensions: ['pst', 'ost', 'mbox', 'mbx', 'eml'] },
+          { name: t('Alle Dateien'), extensions: ['*'] },
+        ],
+      });
+    if (choice.canceled || !choice.filePaths.length) return null;
+    const source = mode === 'folder' ? openDirectory(choice.filePaths[0]) : openFiles(choice.filePaths);
     const token = randomUUID();
     importSources.set(token, source);
-    return { token, folders: await source.folders() };
+    return { token, name: source.label, folders: await source.folders() };
   },
 
   async closeImportSource(token: string) {
@@ -359,12 +363,11 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     importSources.delete(token);
   },
 
-  /** Übernimmt Ordner eines Kontos in ein anderes. Den Fortschritt erfährt die Oberfläche laufend über eine Meldung. */
+  /** Übernimmt Ordner aus einer geöffneten Exportdatei in ein Konto. Den Fortschritt erfährt die Oberfläche laufend über eine Meldung. */
   async startImport(request: ImportRequest) {
     if (importRunning) throw new Error(t('Es läuft bereits ein Import.'));
-    if (request.sourceAccountId === request.targetAccountId) throw new Error(t('Quelle und Ziel müssen verschiedene Konten sein.'));
-    const source = request.sourceToken ? importSources.get(request.sourceToken) : request.sourceAccountId ? client(request.sourceAccountId) : undefined;
-    if (!source) throw new Error(t('Das alte Postfach ist nicht mehr verbunden. Bitte noch einmal verbinden.'));
+    const source = importSources.get(request.sourceToken);
+    if (!source) throw new Error(t('Die Exportdatei ist nicht mehr geöffnet. Bitte noch einmal wählen.'));
     importRunning = true;
     importCancelled = false;
     try {

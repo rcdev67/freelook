@@ -81,7 +81,7 @@ export function Backstage(props: {
             ))}
             {real.length === 0 && <p className="backstage-text">{t('Noch ist kein Postfach verbunden.')}</p>}
             <button className="button is-primary backstage-add" onClick={props.onAddAccount}><Icon name="plus" size={14} /> {t('Konto hinzufügen')}</button>
-            <p className="backstage-text backstage-hint">{t('„Alte Mails importieren“ holt die Post aus Ihrem bisherigen Postfach in das jeweilige Konto. Sie geben dafür nur Adresse und Kennwort des alten Postfachs an.')}</p>
+            <p className="backstage-text backstage-hint">{t('Was im Postfach auf dem Mailserver liegt, zeigt FreeLook von selbst an. „Alte Mails importieren“ lädt zusätzlich Post in das Konto, die nur noch in einer Exportdatei Ihres bisherigen Mail-Programms liegt (Outlook, Thunderbird und andere).')}</p>
           </>
         )}
 

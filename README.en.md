@@ -53,13 +53,13 @@ Outlook is a trademark of Microsoft Corporation.
 - **Rules:** move, categorize, flag, mark as read or delete new mail in the
   inbox by sender, recipient or subject. The rules run in the program, not on
   the server.
-- **Import old mail:** when you set up an account you can choose to bring the
-  mail from your previous mailbox along; for existing accounts it is under
-  File or Folder → “Import Old Mail”. You only enter the address and password
-  of the old mailbox. No account is created in FreeLook for it, and its
-  credentials are not saved. FreeLook copies the selected folders with date,
-  read status, flags and categories; the old mailbox stays unchanged, and a
-  repeated run skips what has already been copied.
+- **Import old mail:** FreeLook shows what is in the mailbox on the mail
+  server by itself. Mail that only exists in your previous mail program can be
+  loaded into the account from that program’s export file: Outlook data file
+  (.pst), mbox (Thunderbird, Apple Mail, Google Takeout) or single .eml files.
+  Available when you set up an account and later under File or Folder →
+  “Import Old Mail”. Folders, date and read status are kept; a repeated run
+  skips what has already been imported.
 - **Attachments:** attach (also by dragging or from the clipboard), save one
   by one or all at once, preview for pictures, text files and PDF, a reminder
   before sending when the text mentions an attachment and none is attached, a
@@ -99,8 +99,8 @@ Outlook is a trademark of Microsoft Corporation.
 1. Testing against real mailboxes (IMAP providers, JMAP servers)
 2. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
    JMAP where a server offers it)
-3. Migration help for appointments and contacts, and for mail that is not in
-   a mailbox but in a file (PST from Outlook, mbox, .eml)
+3. Migration help for appointments and contacts (from Outlook data file, ICS,
+   vCard)
 4. Encryption and signing (OpenPGP, S/MIME)
 5. Offline storage: reading and writing without a connection
 6. Rules and out-of-office reply on the server (Sieve), preview for Office
@@ -202,7 +202,8 @@ npm did not run Electron’s install script. In that case run
 | `electron/client.ts` | What every connection must be able to do (`MailClient`) |
 | `electron/jmap.ts` | JMAP connection |
 | `electron/imap.ts` | Connection over IMAP and SMTP |
-| `electron/import.ts` | Takes folders of one account over into another |
+| `electron/files.ts` | Reads export files of other mail programs: Outlook (.pst), mbox, .eml |
+| `electron/import.ts` | Loads the folders of an export file into an account |
 | `electron/discover.ts` | Works out the servers from the email address |
 | `electron/preload.ts` | The only bridge between interface and main process |
 | `src/backend/types.ts` | The `Backend` interface the user interface knows |
@@ -287,6 +288,14 @@ Made on 30 November 2026.
   contacts over CalDAV and CardDAV, migration help for mail, appointments and
   contacts, and at most sign-in over OAuth for IMAP as a bridge during a
   migration.
+- **Import only from export files** (decision of 1 December 2026). Old mail
+  comes into the account from a file of the previous mail program, not from
+  another mailbox: what is on the server is there anyway, and nobody loads
+  the mail of one account into another. For Outlook data files pst-extractor
+  is used. Outlook does not store finished messages but their components;
+  FreeLook reassembles sender, recipients, subject, date, text, HTML and
+  attachments from them. Calendar, contacts and tasks in the same file are
+  left out.
 - **Open to every mail server** (decision of 1 December 2026). FreeLook is
   not tailored to any server or provider. IMAP and SMTP are the common ground
   of almost all mailboxes; JMAP is added where a server offers it and then

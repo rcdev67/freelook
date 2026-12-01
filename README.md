@@ -56,14 +56,14 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - **Regeln:** Neue Post im Posteingang nach Absender, Empfänger oder Betreff
   verschieben, kategorisieren, kennzeichnen, als gelesen markieren oder
   löschen. Die Regeln laufen im Programm, nicht auf dem Server.
-- **Alte Mails importieren:** Beim Anlegen eines Kontos lässt sich wählen, dass
-  die Post aus dem bisherigen Postfach mitkommt; für vorhandene Konten geht
-  es unter Datei oder Ordner → „Alte Mails importieren“. Anzugeben sind nur
-  Adresse und Kennwort des alten Postfachs. Es wird dafür kein Konto in
-  FreeLook angelegt, und seine Zugangsdaten werden nicht gespeichert.
-  FreeLook kopiert die gewählten Ordner mit Datum, Gelesen-Status,
-  Kennzeichnung und Kategorien; das alte Postfach bleibt unverändert, und ein
-  wiederholter Lauf überspringt, was schon kopiert ist.
+- **Alte Mails importieren:** Was im Postfach auf dem Mailserver liegt, zeigt
+  FreeLook von selbst an. Post, die nur noch im bisherigen Mail-Programm
+  gespeichert ist, lässt sich aus dessen Exportdatei in das Konto laden:
+  Outlook-Datendatei (.pst), mbox (Thunderbird, Apple Mail, Google Takeout)
+  oder einzelne .eml-Dateien. Wählbar beim Anlegen eines Kontos und später
+  unter Datei oder Ordner → „Alte Mails importieren“. Ordner, Datum und
+  Gelesen-Status bleiben erhalten; ein wiederholter Lauf überspringt, was
+  schon importiert ist.
 - **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
   oder alle auf einmal speichern, Vorschau für Bilder, Textdateien und PDF,
   Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
@@ -104,8 +104,7 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
 2. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
    (und JMAP, wo ein Server es anbietet)
-3. Umzugshilfe für Termine und Kontakte, und für Post, die nicht in einem
-   Postfach, sondern in einer Datei liegt (PST aus Outlook, mbox, .eml)
+3. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard)
 4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
 5. Offline-Speicher: lesen und schreiben ohne Verbindung
 6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
@@ -208,7 +207,8 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `electron/client.ts` | Was jede Anbindung können muss (`MailClient`) |
 | `electron/jmap.ts` | JMAP-Anbindung |
 | `electron/imap.ts` | Anbindung über IMAP und SMTP |
-| `electron/import.ts` | Übernimmt Ordner eines Kontos in ein anderes |
+| `electron/files.ts` | Liest Exportdateien anderer Mail-Programme: Outlook (.pst), mbox, .eml |
+| `electron/import.ts` | Lädt die Ordner einer Exportdatei in ein Konto |
 | `electron/discover.ts` | Ermittelt die Server aus der E-Mail-Adresse |
 | `electron/preload.ts` | Die einzige Brücke zwischen Oberfläche und Hauptprozess |
 | `src/backend/types.ts` | Die Schnittstelle `Backend`, die die Oberfläche kennt |
@@ -290,6 +290,14 @@ Getroffen am 30.11.2026.
   bindet. Stattdessen: Kalender und Kontakte über CalDAV und CardDAV, eine
   Umzugshilfe für Post, Termine und Kontakte, und höchstens die Anmeldung
   über OAuth für IMAP als Brücke während eines Umzugs.
+- **Import nur aus Exportdateien** (Entscheidung vom 01.12.2026). Alte Post
+  kommt aus einer Datei des bisherigen Mail-Programms in das Konto, nicht aus
+  einem anderen Postfach: Was auf dem Server liegt, ist ohnehin da, und
+  niemand lädt die Post eines Kontos in ein anderes. Für Outlook-Datendateien
+  wird pst-extractor benutzt. Outlook speichert keine fertigen Nachrichten,
+  sondern ihre Bestandteile; FreeLook setzt daraus Absender, Empfänger,
+  Betreff, Datum, Text, HTML und Anlagen wieder zusammen. Kalender, Kontakte
+  und Aufgaben in derselben Datei werden dabei ausgelassen.
 - **Offen für alle Mailserver** (Entscheidung vom 01.12.2026). FreeLook ist
   auf keinen Server und keinen Anbieter zugeschnitten. IMAP und SMTP sind der
   gemeinsame Nenner fast aller Postfächer; JMAP kommt dazu, wo ein Server es

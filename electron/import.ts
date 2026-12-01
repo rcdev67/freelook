@@ -1,21 +1,47 @@
-// Übernimmt Nachrichten aus einem Konto in ein anderes, Ordner für Ordner.
+// Übernimmt alte Post in ein Konto, Ordner für Ordner.
 //
-// Gedacht für den Umzug: Das alte Postfach wird als weiteres Konto
-// eingerichtet, und von dort wandern die gewählten Ordner ins neue. Kopiert
-// wird die Nachricht, wie sie auf dem Server liegt, samt Datum und
-// Kennzeichen; das alte Postfach bleibt unverändert.
+// Die Quelle ist eine Exportdatei aus einem anderen Mail-Programm (siehe
+// files.ts). Kopiert wird jede Nachricht mit Datum und Kennzeichen; die Quelle
+// bleibt unverändert.
 //
 // Ein abgebrochener Lauf lässt sich wiederholen: Was im Ziel schon liegt
 // (erkannt an der Message-ID), wird übersprungen.
 
-import type { Folder, ImportProgress, ImportRequest, ImportSummary } from '../src/backend/types';
+import type { Folder, ImportProgress, ImportRequest, ImportSummary, RawMessage } from '../src/backend/types';
 import type { MailClient } from './client';
 import { t } from './i18n';
+
+export interface ImportItem {
+  /** Die Message-ID ohne spitze Klammern; leer, wenn die Nachricht keine hat. */
+  messageId: string;
+  /** Liest die Nachricht. Wird nur aufgerufen, wenn sie wirklich übernommen wird. */
+  load(): Promise<RawMessage>;
+}
+
+/** Woher die Post kommt: ein Baum von Ordnern mit ihren Nachrichten. */
+export interface ImportSource {
+  folders(): Promise<Folder[]>;
+  count(folderId: string): Promise<number>;
+  items(folderId: string): AsyncIterable<ImportItem>;
+  close(): void;
+}
+
+/** Ein Postfach als Quelle. Der Import selbst benutzt das nicht mehr; die Prüfung des Kopierens stützt sich darauf. */
+export function mailboxSource(client: MailClient): ImportSource {
+  return {
+    folders: () => client.folders(),
+    count: async (folderId) => (await client.listForImport(folderId)).length,
+    async *items(folderId) {
+      for (const item of await client.listForImport(folderId)) yield { messageId: item.messageId, load: () => client.raw(item.id) };
+    },
+    close: () => undefined,
+  };
+}
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
 
 export async function runImport(
-  source: MailClient,
+  source: ImportSource,
   target: MailClient,
   request: ImportRequest,
   onProgress: (progress: ImportProgress) => void,
@@ -55,12 +81,12 @@ export async function runImport(
   };
 
   // Erst zählen, damit der Fortschritt von Anfang an eine Gesamtzahl hat.
-  const lists = new Map<string, Awaited<ReturnType<MailClient['listForImport']>>>();
+  const counts = new Map<string, number>();
   let total = 0;
   for (const folder of chosen) {
-    const list = await source.listForImport(folder.id);
-    lists.set(folder.id, list);
-    total += list.length;
+    const count = await source.count(folder.id);
+    counts.set(folder.id, count);
+    total += count;
   }
 
   let done = 0;
@@ -68,26 +94,27 @@ export async function runImport(
 
   for (const folder of chosen) {
     if (cancelled()) break;
-    const items = lists.get(folder.id) || [];
+    const expected = counts.get(folder.id) || 0;
     let targetId: string;
     try {
       targetId = await ensure(folder);
     } catch (err) {
-      summary.failed += items.length;
-      done += items.length;
+      summary.failed += expected;
+      done += expected;
       summary.errors.push(`${folder.name}: ${(err as Error).message}`);
       report(folder.name);
       continue;
     }
     const present = new Set(request.skipExisting ? (await target.listForImport(targetId)).map((i) => i.messageId).filter(Boolean) : []);
     report(folder.name);
-    for (const item of items) {
+    let handled = 0;
+    for await (const item of source.items(folder.id)) {
       if (cancelled()) break;
       if (item.messageId && present.has(item.messageId)) {
         summary.skipped++;
       } else {
         try {
-          await target.appendRaw(targetId, await source.raw(item.id));
+          await target.appendRaw(targetId, await item.load());
           summary.copied++;
           if (item.messageId) present.add(item.messageId);
         } catch (err) {
@@ -96,7 +123,14 @@ export async function runImport(
           if (summary.errors.length < 20) summary.errors.push(`${folder.name}: ${(err as Error).message}`);
         }
       }
+      handled++;
       done++;
+      report(folder.name);
+    }
+    // Die gezählte Zahl kann Einträge enthalten, die keine Nachrichten sind (Termine in einer Outlook-Datei);
+    // der Fortschritt soll trotzdem bei hundert Prozent ankommen.
+    if (!cancelled() && handled < expected) {
+      done += expected - handled;
       report(folder.name);
     }
   }

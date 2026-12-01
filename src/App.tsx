@@ -945,7 +945,7 @@ export function App() {
           label: t('Umzug'),
           buttons: [{
             id: 'import', label: t('Alte Mails\nimportieren'), icon: 'download', large: true, tone: 'blue',
-            title: t('Die Post aus Ihrem bisherigen Postfach in dieses Konto holen'), onClick: () => setDialog({ kind: 'import' }),
+            title: t('Post aus einer Exportdatei Ihres bisherigen Mail-Programms in dieses Konto laden'), onClick: () => setDialog({ kind: 'import' }),
           }],
         },
         { label: t('Neu'), buttons: [{ id: 'new', label: t('Neuer\nOrdner'), icon: 'folderPlus', large: true, tone: 'orange', onClick: id ? () => createFolder(id, folder && !folder.role ? folder : null) : undefined }] },
@@ -1383,7 +1383,6 @@ export function App() {
       {dialog?.kind === 'import' && (
         <ImportDialog
           accounts={accounts.filter((a) => !a.demo)}
-          folders={folders}
           targetId={dialog.targetId || accountId}
           progress={importProgress}
           onRunning={(running) => {

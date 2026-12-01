@@ -180,8 +180,8 @@ export function AccountDialog(props: {
       <label className="field is-check account-import">
         <input type="checkbox" checked={importAfter} onChange={(e) => setImportAfter(e.target.checked)} />
         <span>
-          {t('Alte Mails aus einem anderen Postfach importieren')}
-          <small>{t('Nach dem Verbinden fragt FreeLook nach Ihrem bisherigen Postfach und holt die Post von dort.')}</small>
+          {t('Danach alte Mails aus einer Exportdatei importieren')}
+          <small>{t('Nur nötig für Post, die nicht mehr auf dem Mailserver liegt, sondern in Ihrem bisherigen Mail-Programm. Was auf dem Server liegt, zeigt FreeLook von selbst an.')}</small>
         </span>
       </label>
 

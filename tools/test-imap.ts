@@ -9,7 +9,11 @@ import assert from 'node:assert/strict';
 import { ImapFlow } from 'imapflow';
 import { SMTPServer } from 'smtp-server';
 import { ImapClient } from '../electron/imap';
-import { runImport } from '../electron/import';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { openDirectory, openFiles } from '../electron/files';
+import { mailboxSource, runImport } from '../electron/import';
 import type { Draft, Folder } from '../src/backend/types';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -307,7 +311,7 @@ async function main(): Promise<void> {
     const timeout = new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('Der Server hat die neue Nachricht nicht gemeldet.')), 8000));
     await Promise.race([announced, timeout]);
 
-    step('Import: ein altes Postfach in ein neues übernehmen');
+    step('Kopieren von Ordner zu Ordner: Kennzeichen, Datum, Ordnerzuordnung, Wiederholung, Abbruch');
     const letter = (id: string, subject: string) =>
       bytes(['From: Alt <alt@example.org>', 'To: Test <test@example.org>', `Subject: ${subject}`, `Message-ID: <${id}@alt.example>`, '', `Text von ${subject}`, ''].join('\r\n'));
     const oldServer = hoodiecrow({
@@ -337,7 +341,7 @@ async function main(): Promise<void> {
       // Übernommen wird alles außer dem Papierkorb.
       const wanted = fromFolders.filter((f) => f.role !== 'trash').map((f) => f.id);
       const steps: number[] = [];
-      const first = await runImport(from, to, { sourceAccountId: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: true }, (p) => steps.push(p.done), () => false);
+      const first = await runImport(mailboxSource(from), to, { sourceToken: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: true }, (p) => steps.push(p.done), () => false);
       assert.deepEqual([first.copied, first.skipped, first.failed, first.cancelled], [4, 0, 0, false], first.errors.join('; '));
       assert.equal(steps[steps.length - 1], 4);
 
@@ -365,13 +369,13 @@ async function main(): Promise<void> {
       assert.equal((await from.messages('INBOX', { position: 0, limit: 50 })).total, 2, 'das alte Postfach bleibt unverändert');
 
       // Ein zweiter Lauf kopiert nichts doppelt.
-      const second = await runImport(from, to, { sourceAccountId: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: true }, () => undefined, () => false);
+      const second = await runImport(mailboxSource(from), to, { sourceToken: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: true }, () => undefined, () => false);
       assert.deepEqual([second.copied, second.skipped, second.failed], [0, 4, 0]);
       assert.equal((await to.messages('INBOX', { position: 0, limit: 50 })).total, 3);
 
       // Ein Abbruch hält an und meldet es.
       let calls = 0;
-      const third = await runImport(from, to, { sourceAccountId: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: false }, () => undefined, () => ++calls > 2);
+      const third = await runImport(mailboxSource(from), to, { sourceToken: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: false }, () => undefined, () => ++calls > 2);
       assert.equal(third.cancelled, true);
       assert.ok(third.copied < 4);
     } finally {
@@ -379,6 +383,78 @@ async function main(): Promise<void> {
       to.close();
       oldServer.close();
       newServer.close();
+    }
+
+    step('Import aus Exportdateien: mbox, EML-Ordner, Outlook-Datendatei');
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'freelook-import-'));
+    const fileServer = hoodiecrow({
+      plugins: ['UIDPLUS', 'MOVE', 'SPECIAL-USE', 'LITERALPLUS'],
+      storage: { INBOX: {}, '': { separator: '/', folders: { Gesendet: {}, Papierkorb: {} } } },
+    });
+    await new Promise<void>((resolve) => fileServer.listen(IMAP_PORT + 3, resolve));
+    const mailbox = new ImapClient({ ...imap, port: IMAP_PORT + 3 }, undefined, 'testuser', 'testpass', 'test@example.org', '');
+    const importAll = async (source: ReturnType<typeof openFiles>) => {
+      const ids = (await source.folders()).map((f) => f.id);
+      try {
+        return await runImport(source, mailbox, { sourceToken: 'datei', targetAccountId: 'neu', folderIds: ids, skipExisting: true }, () => undefined, () => false);
+      } finally {
+        source.close();
+      }
+    };
+    try {
+      // mbox, wie Thunderbird sie schreibt: eine Datei je Ordner, der Name der Datei ist der Name des Ordners.
+      const mbox = [
+        'From - Mon Mar 04 09:30:00 2024', 'X-Mozilla-Status: 0001', 'From: Alt <alt@example.org>', 'Subject: Gelesen aus mbox', 'Message-ID: <mb1@alt.example>', 'Date: Mon, 04 Mar 2024 09:30:00 +0100', '',
+        'Erste Zeile', '>From der Text beginnt mit From', 'Letzte Zeile', '',
+        'From - Tue Mar 05 10:00:00 2024', 'X-Mozilla-Status: 0004', 'From: Alt <alt@example.org>', 'Subject: Ungelesen und gekennzeichnet', 'Message-ID: <mb2@alt.example>', 'Date: Tue, 05 Mar 2024 10:00:00 +0100', '', 'Zweite Nachricht', '',
+        'From - Wed Mar 06 11:00:00 2024', 'X-Mozilla-Status: 0009', 'From: Alt <alt@example.org>', 'Subject: In Thunderbird gelöscht', 'Message-ID: <mb3@alt.example>', 'Date: Wed, 06 Mar 2024 11:00:00 +0100', '', 'Diese Nachricht war gelöscht', '',
+      ].join('\n');
+      fs.writeFileSync(path.join(work, 'Inbox'), mbox, 'latin1');
+      const fromMbox = openFiles([path.join(work, 'Inbox')]);
+      assert.deepEqual((await fromMbox.folders()).map((f) => [f.name, f.role, f.total]), [['Inbox', 'inbox', 3]]);
+      const mboxResult = await importAll(fromMbox);
+      assert.deepEqual([mboxResult.copied, mboxResult.skipped, mboxResult.failed], [2, 0, 0], mboxResult.errors.join('; '));
+      const inboxAfter = await mailbox.messages('INBOX', { position: 0, limit: 50, sort: { by: 'date', ascending: true } });
+      assert.deepEqual(inboxAfter.items.map((m) => [m.subject, m.seen, m.flagged]), [['Gelesen aus mbox', true, false], ['Ungelesen und gekennzeichnet', false, true]]);
+      assert.equal(inboxAfter.items[0].receivedAt.slice(0, 10), '2024-03-04');
+      assert.match((await mailbox.message(inboxAfter.items[0].id)).text || '', /^Erste Zeile\r?\nFrom der Text beginnt mit From\r?\nLetzte Zeile/, 'die entschärfte Zeile steht wieder richtig da');
+
+      // Ein Ordner mit .eml-Dateien, mit Unterordner.
+      const tree = path.join(work, 'Akten');
+      fs.mkdirSync(path.join(tree, 'Roth'), { recursive: true });
+      const eml = (id: string, subject: string) => ['From: Alt <alt@example.org>', `Subject: ${subject}`, `Message-ID: <${id}@alt.example>`, 'Date: Thu, 07 Mar 2024 12:00:00 +0100', '', `Text von ${subject}`, ''].join('\r\n');
+      fs.writeFileSync(path.join(tree, 'eins.eml'), eml('e1', 'Akte eins'));
+      fs.writeFileSync(path.join(tree, 'Roth', 'zwei.eml'), eml('e2', 'Akte Roth'));
+      fs.writeFileSync(path.join(tree, 'notiz.txt'), 'keine Nachricht');
+      const fromTree = openDirectory(tree);
+      assert.deepEqual((await fromTree.folders()).map((f) => [f.name, f.total, f.parentId ? 'unter' : 'oben']), [['Akten', 1, 'oben'], ['Roth', 1, 'unter']]);
+      const emlResult = await importAll(fromTree);
+      assert.deepEqual([emlResult.copied, emlResult.failed], [2, 0], emlResult.errors.join('; '));
+      assert.equal((await mailbox.messages('Akten/Roth', { position: 0, limit: 50 })).items[0].subject, 'Akte Roth');
+      assert.equal((await importAll(openDirectory(tree))).skipped, 2, 'ein zweiter Lauf kopiert nichts doppelt');
+
+      // Eine echte Outlook-Datendatei: das Beispiel, das der Bibliothek beiliegt (öffentliche Enron-Post).
+      const pstFile = path.join(__dirname, '..', 'node_modules', 'pst-extractor', 'example', 'testdata', 'enron.pst');
+      const fromPst = openFiles([pstFile]);
+      const pstFolders = await fromPst.folders();
+      assert.deepEqual(pstFolders.map((f) => [f.name, f.total]).sort(), [['MLOKAY (Non-Privileged)', 1], ['Personal', 47], ['Sent Items', 2], ['Systems', 7], ['TW-Commercial Group', 14]].sort());
+      assert.equal(pstFolders.find((f) => f.name === 'Systems')!.parentId, pstFolders.find((f) => f.name === 'MLOKAY (Non-Privileged)')!.id, 'die Ordner behalten ihren Platz im Baum');
+      const pstResult = await importAll(fromPst);
+      assert.equal(pstResult.failed, 0, pstResult.errors.join('; '));
+      assert.equal(pstResult.copied + pstResult.skipped, 71);
+      const systems = await mailbox.messages('MLOKAY (Non-Privileged)/Systems', { position: 0, limit: 50 });
+      assert.equal(systems.total, 7);
+      assert.ok(systems.items.every((m) => m.subject && m.from[0]?.email.includes('@')), 'Betreff und Absender sind da');
+      assert.ok(systems.items.every((m) => m.receivedAt < '2003'), 'das Datum stammt aus der Datei, nicht vom Tag des Imports');
+      assert.ok(((await mailbox.message(systems.items[0].id)).text || '').length > 20, 'der Text der Nachricht ist da');
+      const personal = await mailbox.messages('MLOKAY (Non-Privileged)/Personal', { position: 0, limit: 100 });
+      assert.equal(personal.total + (await mailbox.messages('MLOKAY (Non-Privileged)/TW-Commercial Group', { position: 0, limit: 50 })).total, 47 + 14 - (pstResult.skipped));
+
+      await assert.rejects(async () => openFiles([path.join(tree, 'notiz.txt')]), /keine Nachrichten gefunden/);
+    } finally {
+      mailbox.close();
+      fileServer.close();
+      fs.rmSync(work, { recursive: true, force: true });
     }
 
     console.log('IMAP/SMTP: alle Prüfungen bestanden.');

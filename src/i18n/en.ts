@@ -593,30 +593,13 @@ export const en: Record<string, string> = {
     'Note: FreeLook is developed with AI and has not been independently reviewed so far. See File → About FreeLook for details.',
 
   // ---- Import: Postfach übernehmen (Version 0.6.0) -----------------------------
-  'Postfach\nübernehmen': 'Take Over\nMailbox',
   'Umzug': 'Migration',
-  'Alte Post mitnehmen: Richten Sie das bisherige Postfach als weiteres Konto ein, dann kopiert FreeLook seine Ordner in das neue.':
-    'Bring your old mail along: set up the previous mailbox as a further account, then FreeLook copies its folders into the new one.',
-  'Um die Post eines anderen Postfachs zu übernehmen, richten Sie das alte Postfach zuerst als weiteres Konto ein. Danach kopiert FreeLook die gewünschten Ordner in Ihr neues Postfach.':
-    'To take over the mail of another mailbox, first set up the old mailbox as a further account. FreeLook then copies the folders you want into your new mailbox.',
-  'FreeLook kopiert die gewählten Ordner mit allen Nachrichten, samt Datum, Gelesen-Status und Kennzeichnung. Das alte Postfach bleibt unverändert.':
-    'FreeLook copies the selected folders with all their messages, including date, read status and flags. The old mailbox stays unchanged.',
-  'Ordner des alten Postfachs': 'Folders of the old mailbox',
   'Keine': 'None',
-  'Die Ordner dieses Kontos sind noch nicht geladen.': 'The folders of this account have not been loaded yet.',
-  'Nachrichten überspringen, die im neuen Postfach schon liegen': 'Skip messages that are already in the new mailbox',
-  '{count} Nachrichten sind gewählt. Standardordner wie Posteingang und Gesendete Elemente landen im entsprechenden Ordner des neuen Postfachs; alle anderen werden dort mit demselben Namen angelegt.':
-    '{count} messages are selected. Default folders such as Inbox and Sent Items go into the matching folder of the new mailbox; all others are created there with the same name.',
-  'Die Nachrichten werden kopiert. Sie können währenddessen weiterarbeiten; lassen Sie FreeLook aber geöffnet.': 'The messages are being copied. You can keep working meanwhile, but leave FreeLook open.',
-  '{done} von {total} · Ordner „{folder}“ · {copied} kopiert, {skipped} übersprungen, {failed} gescheitert': '{done} of {total} · folder “{folder}” · {copied} copied, {skipped} skipped, {failed} failed',
   'Die Ordner werden gezählt …': 'Counting the folders …',
-  'Der Import wurde abgebrochen. Ein neuer Lauf überspringt, was schon kopiert ist.': 'The import was cancelled. A new run skips what has already been copied.',
-  'Kopiert': 'Copied',
   'Übersprungen': 'Skipped',
   'Gescheitert': 'Failed',
   'Der Import geht nur in der installierten App.': 'Importing only works in the installed app.',
   'Es läuft bereits ein Import.': 'An import is already running.',
-  'Quelle und Ziel müssen verschiedene Konten sein.': 'Source and target have to be different accounts.',
   'Der Ordner „{name}“ ließ sich im Zielpostfach nicht anlegen.': 'The folder “{name}” could not be created in the target mailbox.',
   'Der Server hat die Nachricht nicht angenommen.': 'The server did not accept the message.',
 
@@ -625,21 +608,46 @@ export const en: Record<string, string> = {
   'Alte Mails\nimportieren': 'Import\nOld Mail',
   'Importieren': 'Import',
   'Importieren in': 'Import into',
-  'Die Post aus Ihrem bisherigen Postfach in dieses Konto holen': 'Bring the mail from your previous mailbox into this account',
-  'FreeLook holt die Post aus Ihrem bisherigen Postfach und legt sie in dieses Konto: mit Datum, Gelesen-Status und Kennzeichnung. Das alte Postfach bleibt unverändert.':
-    'FreeLook fetches the mail from your previous mailbox and puts it into this account: with date, read status and flags. The old mailbox stays unchanged.',
-  'aus einem anderen Postfach (Adresse und Kennwort)': 'from another mailbox (address and password)',
-  'aus einem Konto, das in FreeLook schon eingerichtet ist': 'from an account that is already set up in FreeLook',
-  'Altes Konto': 'Old account',
-  'Ihr bisheriges Postfach': 'Your previous mailbox',
-  'Verbunden mit dem alten Postfach {email}.': 'Connected to the old mailbox {email}.',
-  'Anderes Postfach wählen': 'Choose another mailbox',
-  'Mit dem alten Postfach verbinden': 'Connect to the Old Mailbox',
-  'Die Zugangsdaten des alten Postfachs gelten nur für diesen Import und werden nicht gespeichert.': 'The credentials of the old mailbox are used only for this import and are not saved.',
   'Der Import nach {email} ist abgeschlossen.': 'The import into {email} is complete.',
-  'Alte Mails aus einem anderen Postfach importieren': 'Import old mail from another mailbox',
-  'Nach dem Verbinden fragt FreeLook nach Ihrem bisherigen Postfach und holt die Post von dort.': 'After connecting, FreeLook asks for your previous mailbox and fetches the mail from there.',
-  '„Alte Mails importieren“ holt die Post aus Ihrem bisherigen Postfach in das jeweilige Konto. Sie geben dafür nur Adresse und Kennwort des alten Postfachs an.':
-    '“Import Old Mail” brings the mail from your previous mailbox into the respective account. You only enter the address and password of the old mailbox.',
-  'Das alte Postfach ist nicht mehr verbunden. Bitte noch einmal verbinden.': 'The old mailbox is no longer connected. Please connect again.',
+
+  // ---- Import aus Exportdateien -----------------------------------------------------
+  'Post aus einer Exportdatei Ihres bisherigen Mail-Programms in dieses Konto laden': 'Load mail from an export file of your previous mail program into this account',
+  'Alles, was im Postfach auf dem Mailserver liegt, zeigt FreeLook von selbst an. Ein Import ist nur für Post nötig, die nicht mehr auf dem Server liegt, sondern in Ihrem bisherigen Mail-Programm gespeichert ist. Exportieren Sie sie dort in eine Datei; FreeLook lädt sie von dort in dieses Konto.':
+    'FreeLook shows everything that is in the mailbox on the mail server by itself. An import is only needed for mail that is no longer on the server but stored in your previous mail program. Export it to a file there; FreeLook loads it from that file into this account.',
+  'Exportdatei wählen …': 'Choose export file …',
+  'Exportdatei wählen': 'Choose Export File',
+  'Ordner mit .eml-Dateien wählen …': 'Choose folder with .eml files …',
+  'Ordner mit .eml-Dateien wählen': 'Choose Folder With .eml Files',
+  'Exportdateien (Outlook, mbox, EML)': 'Export files (Outlook, mbox, EML)',
+  'Alle Dateien': 'All files',
+  'Geöffnet: {name}': 'Opened: {name}',
+  'Die Datei wird gelesen …': 'Reading the file …',
+  'So erstellen Sie die Exportdatei': 'How to create the export file',
+  'Outlook: Datei → Öffnen und Exportieren → Importieren/Exportieren → „In Datei exportieren“ → „Outlook-Datendatei (.pst)“. Das Postfach wählen, „Unterordner einbeziehen“ anhaken und die Datei speichern. Ein Kennwort für die Datei ist nicht nötig.':
+    'Outlook: File → Open & Export → Import/Export → “Export to a file” → “Outlook Data File (.pst)”. Select the mailbox, tick “Include subfolders” and save the file. A password for the file is not needed.',
+  'Thunderbird: Die Ordner liegen als Dateien ohne Endung (Inbox, Sent …) im Profilordner unter „Mail“ oder „ImapMail“; Hilfe → Informationen zur Fehlerbehebung → Profilordner öffnen. Wählen Sie diese Dateien direkt; es können mehrere auf einmal sein.':
+    'Thunderbird: the folders are files without an extension (Inbox, Sent …) in the profile folder under “Mail” or “ImapMail”; Help → Troubleshooting Information → Open Profile Folder. Choose these files directly; you can select several at once.',
+  'Apple Mail: Postfach wählen → Postfach → „Postfach exportieren“. Gewählt wird danach die Datei „mbox“ im exportierten Ordner.':
+    'Apple Mail: select the mailbox → Mailbox → “Export Mailbox”. Then choose the file “mbox” in the exported folder.',
+  'Andere Programme und Anbieter: Jeder Export als mbox oder als einzelne .eml-Dateien lässt sich einlesen, auch der von Google Takeout.':
+    'Other programs and providers: any export as mbox or as single .eml files can be read, including the one from Google Takeout.',
+  'Ordner in der Exportdatei': 'Folders in the export file',
+  'Nachrichten überspringen, die im Postfach schon liegen': 'Skip messages that are already in the mailbox',
+  '{count} Einträge sind gewählt. Standardordner wie Posteingang und Gesendete Elemente landen im entsprechenden Ordner des Postfachs; alle anderen werden dort mit demselben Namen angelegt.':
+    '{count} entries are selected. Default folders such as Inbox and Sent Items go into the matching folder of the mailbox; all others are created there with the same name.',
+  'Die Nachrichten werden in das Postfach geladen. Sie können währenddessen weiterarbeiten; lassen Sie FreeLook aber geöffnet.': 'The messages are being loaded into the mailbox. You can keep working meanwhile, but leave FreeLook open.',
+  '{done} von {total} · Ordner „{folder}“ · {copied} importiert, {skipped} übersprungen, {failed} gescheitert': '{done} of {total} · folder “{folder}” · {copied} imported, {skipped} skipped, {failed} failed',
+  'Der Import wurde abgebrochen. Ein neuer Lauf überspringt, was schon importiert ist.': 'The import was cancelled. A new run skips what has already been imported.',
+  'Importiert': 'Imported',
+  'Danach alte Mails aus einer Exportdatei importieren': 'Then import old mail from an export file',
+  'Nur nötig für Post, die nicht mehr auf dem Mailserver liegt, sondern in Ihrem bisherigen Mail-Programm. Was auf dem Server liegt, zeigt FreeLook von selbst an.':
+    'Only needed for mail that is no longer on the mail server but in your previous mail program. FreeLook shows what is on the server by itself.',
+  'Was im Postfach auf dem Mailserver liegt, zeigt FreeLook von selbst an. „Alte Mails importieren“ lädt zusätzlich Post in das Konto, die nur noch in einer Exportdatei Ihres bisherigen Mail-Programms liegt (Outlook, Thunderbird und andere).':
+    'FreeLook shows what is in the mailbox on the mail server by itself. “Import Old Mail” additionally loads mail into the account that only exists in an export file of your previous mail program (Outlook, Thunderbird and others).',
+  'Die Exportdatei ist nicht mehr geöffnet. Bitte noch einmal wählen.': 'The export file is no longer open. Please choose it again.',
+  'Importierte Nachrichten': 'Imported Messages',
+  '{count} Dateien': '{count} files',
+  'In der gewählten Datei wurden keine Nachrichten gefunden. Unterstützt werden Outlook-Datendateien (.pst), mbox-Dateien und .eml-Dateien.':
+    'No messages were found in the selected file. Outlook data files (.pst), mbox files and .eml files are supported.',
+  'In diesem Ordner und seinen Unterordnern liegen keine .eml-Dateien.': 'There are no .eml files in this folder or its subfolders.',
 };
