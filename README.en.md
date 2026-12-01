@@ -90,18 +90,23 @@ Outlook is a trademark of Microsoft Corporation.
 **Still missing** (planned in this order):
 
 1. Testing against real mailboxes (IMAP providers, JMAP servers)
-2. Syncing calendar and contacts with the server (JMAP, otherwise
-   CalDAV/CardDAV)
-3. Sign-in over OAuth (Microsoft, Google)
+2. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
+   JMAP where a server offers it)
+3. Migration help: bringing mail, appointments and contacts from the previous
+   program or mailbox into the new one
 4. Encryption and signing (OpenPGP, S/MIME)
 5. Offline storage: reading and writing without a connection
 6. Rules and out-of-office reply on the server (Sieve), preview for Office
    files, messages in windows of their own, meeting requests
-7. A plugin interface that makes it easy to integrate functions of other
+7. Sign-in over OAuth for IMAP, as a bridge during a migration (not a must)
+8. A plugin interface that makes it easy to integrate functions of other
    programs and additional functions
-8. A package for macOS, real Linux packages (AppImage, .deb), a signed
+9. A package for macOS, real Linux packages (AppImage, .deb), a signed
    installer
-9. Further languages
+10. Further languages
+
+**Not planned:** a connection to Microsoft Exchange. The reasons are under
+“Decisions”.
 
 ## Install
 
@@ -265,6 +270,15 @@ Made on 30 November 2026.
   JSON. The price is higher memory use than a native app.
 - **The model is classic Outlook** (desktop, full ribbon), not the new
   Outlook.
+- **No Exchange, not in the future either** (decision of 1 December 2026).
+  FreeLook does not speak Microsoft Exchange’s own protocols and will not.
+  Whoever turns to FreeLook wants to move away from Microsoft and then has an
+  ordinary mail server; an Exchange connection would only benefit those who
+  stay. It would also be a third large protocol that Microsoft changes on its
+  own schedule and ties to a registration with them. Instead: calendar and
+  contacts over CalDAV and CardDAV, migration help for mail, appointments and
+  contacts, and at most sign-in over OAuth for IMAP as a bridge during a
+  migration.
 - **Open to every mail server** (decision of 1 December 2026). FreeLook is
   not tailored to any server or provider. IMAP and SMTP are the common ground
   of almost all mailboxes; JMAP is added where a server offers it and then

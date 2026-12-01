@@ -94,16 +94,22 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
-2. Kalender und Kontakte mit dem Server abgleichen (JMAP, sonst CalDAV/CardDAV)
-3. Anmeldung über OAuth (Microsoft, Google)
+2. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
+   (und JMAP, wo ein Server es anbietet)
+3. Umzugshilfe: Post, Termine und Kontakte aus dem bisherigen Programm oder
+   Postfach in das neue übernehmen
 4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
 5. Offline-Speicher: lesen und schreiben ohne Verbindung
 6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
    Office-Dateien, Nachrichten in eigenen Fenstern, Besprechungsanfragen
-7. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
+7. Anmeldung über OAuth für IMAP, als Brücke während eines Umzugs (kein Muss)
+8. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
    zusätzliche Funktionen einfach einbinden lassen
-8. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
-9. Weitere Sprachen
+9. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
+10. Weitere Sprachen
+
+**Nicht vorgesehen:** eine Anbindung an Microsoft Exchange. Warum, steht unter
+„Entscheidungen“.
 
 ## Installieren
 
@@ -266,6 +272,15 @@ Getroffen am 30.11.2026.
   nativen App.
 - **Vorbild ist das klassische Outlook** (Desktop, volles Menüband), nicht das
   neue Outlook.
+- **Kein Exchange, auch künftig nicht** (Entscheidung vom 01.12.2026).
+  FreeLook spricht die eigenen Protokolle von Microsoft Exchange nicht und
+  wird sie nicht sprechen. Wer zu FreeLook greift, will von Microsoft weg und
+  hat danach einen gewöhnlichen Mailserver; eine Exchange-Anbindung käme nur
+  denen zugute, die bleiben. Sie wäre zudem ein drittes großes Protokoll, das
+  Microsoft nach eigenem Zeitplan ändert und an eine Registrierung bei sich
+  bindet. Stattdessen: Kalender und Kontakte über CalDAV und CardDAV, eine
+  Umzugshilfe für Post, Termine und Kontakte, und höchstens die Anmeldung
+  über OAuth für IMAP als Brücke während eines Umzugs.
 - **Offen für alle Mailserver** (Entscheidung vom 01.12.2026). FreeLook ist
   auf keinen Server und keinen Anbieter zugeschnitten. IMAP und SMTP sind der
   gemeinsame Nenner fast aller Postfächer; JMAP kommt dazu, wo ein Server es
