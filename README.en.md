@@ -4,13 +4,12 @@
 
 A free mail client with the layout and handling of classic Outlook: ribbon,
 folder pane, message list, reading pane, plus calendar, people and tasks. It
-is meant as an alternative for everyone who runs their own mail server – first
-of all [Stalwart](https://stalw.art) – and wants a client that feels like
-Outlook.
+is meant as an alternative for everyone who wants a client that feels like
+Outlook: open to every mail server that speaks IMAP and SMTP or JMAP, and easy
+to set up – an address and a password are usually enough.
 
-FreeLook is a European project from Germany. It is open to contributions,
-ideas and help from everywhere – it is developed, decided and answered for in
-Europe.
+FreeLook is an open source project under the GNU General Public License,
+version 3. Contributions, ideas and help are welcome.
 
 FreeLook is developed with the help of AI. It writes a large part of the
 source code; direction, decisions and responsibility lie with people.
@@ -69,8 +68,8 @@ Outlook is a trademark of Microsoft Corporation.
 
 **Still missing** (planned in this order):
 
-1. Testing against real mailboxes (IMAP providers, Stalwart), push instead of
-   polling every minute
+1. Testing against real mailboxes (IMAP providers, JMAP servers), push
+   instead of polling every minute
 2. Syncing calendar and contacts with the server (JMAP, otherwise
    CalDAV/CardDAV)
 3. Sign-in over OAuth (Microsoft, Google)
@@ -238,10 +237,13 @@ Made on 30 November 2026.
   JSON. The price is higher memory use than a native app.
 - **The model is classic Outlook** (desktop, full ribbon), not the new
   Outlook.
-- **JMAP first**, because it is Stalwart’s main protocol. If FreeLook finds
-  both at an address, it takes JMAP. IMAP/SMTP was added on 30 November 2026
-  because for now only an IMAP mailbox is available for testing; it uses
-  imapflow, nodemailer and mailparser instead of code of our own.
+- **Open to every mail server** (decision of 1 December 2026). FreeLook is
+  not tailored to any server or provider. IMAP and SMTP are the common ground
+  of almost all mailboxes; JMAP is added where a server offers it and then
+  takes precedence because it can do more. For IMAP and SMTP it uses imapflow,
+  nodemailer and mailparser instead of code of our own.
+- **Easy to set up.** An address and a password should be enough; everything
+  else the program works out or explains in the dialog.
 - **FreeLook never opens attachments**, it only shows them (pictures, text)
   or saves them. Running a file from an email is the most common way to catch
   something.
@@ -255,9 +257,9 @@ Made on 30 November 2026.
 - **Foreign HTML never runs in the app’s own document.** The reading pane is a
   frame without scripts and with its own content security policy. Where a
   quotation does enter the app (replying), it is cleaned with DOMPurify first.
-- **A European project from Germany.** German is the source language of
-  interface, comments and documentation; English is the translation.
-  Identifiers and file names are in English so that everyone can contribute.
+- **An open source project.** German is the source language of interface,
+  comments and documentation; English is the translation. Identifiers and file
+  names are in English so that everyone can contribute.
 
 ## License
 

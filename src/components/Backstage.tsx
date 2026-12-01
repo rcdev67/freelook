@@ -179,8 +179,8 @@ export function Backstage(props: {
         {page === 'about' && (
           <>
             <h1>{t('Über FreeLook')}</h1>
-            <p className="backstage-text">{t('FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.')}</p>
-            <p className="backstage-text">{t('FreeLook ist ein europäisches Projekt aus Deutschland. Beiträge und Anregungen sind von überall willkommen.')}</p>
+            <p className="backstage-text">{t('FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er ist offen für alle Mailserver, die IMAP und SMTP oder JMAP sprechen, und einfach einzurichten: In der Regel genügen Adresse und Kennwort.')}</p>
+            <p className="backstage-text">{t('FreeLook ist ein Open-Source-Projekt unter der GNU General Public License, Version 3. Beiträge und Anregungen sind willkommen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.')}</p>
             <p className="backstage-text">{t('Version {version}', { version: props.version })}</p>
           </>

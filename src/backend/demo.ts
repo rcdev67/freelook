@@ -68,7 +68,7 @@ let messages: MessageFull[] = [
     html: t('<p>Hallo Alex,</p><p>anbei das Angebot für die Absauganlage, wie am Dienstag besprochen. Die Lieferzeit liegt derzeit bei <b>drei Wochen</b>. Wenn wir bis Freitag bestellen, hält der Hersteller den Preis.</p><p>Gib mir bitte kurz Bescheid, ob die Variante mit dem größeren Filter passt.</p><p>Viele Grüße<br>Miriam</p>') }, 'inbox', 1),
   mail({ from: ['Jonas Kettler', 'jonas@kettler-elektro.example'], subject: t('Termin Zählerschrank'), seen: false,
     html: t('<p>Guten Morgen,</p><p>ich könnte am Donnerstag um 8 Uhr kommen und den Zählerschrank umbauen. Der Strom wäre dann etwa zwei Stunden weg. Passt das?</p><p>Gruß<br>Jonas Kettler</p>') }, 'inbox', 3),
-  mail({ from: ['Stalwart Mail', 'postmaster@mail.beispiel.example'], subject: t('Wöchentlicher Bericht des Mailservers'),
+  mail({ from: ['Mailserver', 'postmaster@mail.beispiel.example'], subject: t('Wöchentlicher Bericht des Mailservers'),
     html: t('<p>Zugestellt: 412 Nachrichten<br>Abgewiesen: 37 Nachrichten<br>In Quarantäne: 2 Nachrichten</p><p>Der Speicher des Kontos ist zu 18&nbsp;% belegt.</p>') }, 'inbox', 6),
   mail({ from: ['Sabine Roth', 'sabine.roth@roth-steuer.example'], subject: t('Unterlagen für das dritte Quartal'), flagged: true, attachments: [xlsx],
     html: t('<p>Sehr geehrter Herr Beispiel,</p><p>für die Voranmeldung fehlen mir noch die Eingangsrechnungen aus dem September. Eine Übersicht, was schon da ist, hängt an.</p><p>Mit freundlichen Grüßen<br>Sabine Roth</p>') }, 'inbox', 26),

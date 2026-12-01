@@ -238,8 +238,8 @@ export const en: Record<string, string> = {
   'Beispieldaten, nichts davon wird gespeichert': 'Sample data, none of it is saved',
   'FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.':
     'FreeLook is an independent project and is not affiliated with Microsoft. Outlook is a trademark of Microsoft Corporation.',
-  'FreeLook ist ein europäisches Projekt aus Deutschland. Beiträge und Anregungen sind von überall willkommen.':
-    'FreeLook is a European project from Germany. Contributions and ideas are welcome from everywhere.',
+  'FreeLook ist ein Open-Source-Projekt unter der GNU General Public License, Version 3. Beiträge und Anregungen sind willkommen.':
+    'FreeLook is an open source project under the GNU General Public License, version 3. Contributions and ideas are welcome.',
 
   // ---- Kalender --------------------------------------------------------------
   'Meine Kalender': 'My Calendars',
@@ -424,8 +424,8 @@ export const en: Record<string, string> = {
     'FreeLook does not accept larger attachments because most mail servers reject them. 20 to 25 MB is usual.',
   'Empfangene Anlagen lassen sich im Lesebereich einzeln oder alle auf einmal speichern; Bilder und Textdateien zeigt FreeLook als Vorschau. Geöffnet wird eine Anlage nie von selbst.':
     'Received attachments can be saved one by one or all at once in the reading pane; FreeLook shows pictures and text files as a preview. An attachment is never opened by itself.',
-  'FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er spricht JMAP und IMAP/SMTP und ist in erster Linie für Stalwart gedacht; Kalender und Kontakte über den Server folgen.':
-    'FreeLook is a free mail client that works like classic Outlook. It speaks JMAP and IMAP/SMTP and is built first of all for Stalwart; calendar and contacts over the server will follow.',
+  'FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er ist offen für alle Mailserver, die IMAP und SMTP oder JMAP sprechen, und einfach einzurichten: In der Regel genügen Adresse und Kennwort.':
+    'FreeLook is a free mail client that works like classic Outlook. It is open to every mail server that speaks IMAP and SMTP or JMAP, and easy to set up: an address and a password are usually enough.',
   'Die Anlagen sind zusammen größer als {limit} MB. Die meisten Mailserver lehnen so große Nachrichten ab; die Grenze steht unter Datei → Anhänge.':
     'The attachments together are larger than {limit} MB. Most mail servers reject messages that large; the limit is set under File → Attachments.',
   'Sie erwähnen einen Anhang, haben aber keine Datei angefügt. Trotzdem senden?':
