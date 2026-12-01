@@ -180,6 +180,7 @@ export function Backstage(props: {
           <>
             <h1>{t('Über FreeLook')}</h1>
             <p className="backstage-text">{t('FreeLook ist ein freier Mail-Client mit der Bedienung des klassischen Outlook. Er ist offen für alle Mailserver, die IMAP und SMTP oder JMAP sprechen, und einfach einzurichten: In der Regel genügen Adresse und Kennwort.')}</p>
+            <p className="backstage-text backstage-notice">{t('FreeLook wird mit KI entwickelt: Der Quelltext stammt zum großen Teil von einer KI. Menschen geben die Richtung vor, entscheiden und verantworten das Projekt, eine unabhängige Sicherheitsprüfung gab es aber bisher nicht. Bitte bewerten Sie FreeLook auch unter diesem Gesichtspunkt, bevor Sie es einsetzen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein Open-Source-Projekt unter der GNU General Public License, Version 3. Beiträge und Anregungen sind willkommen.')}</p>
             <p className="backstage-text">{t('FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu Microsoft. Outlook ist eine Marke der Microsoft Corporation.')}</p>
             <p className="backstage-text">{t('Version {version}', { version: props.version })}</p>

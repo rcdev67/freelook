@@ -161,6 +161,7 @@ export function AccountDialog(props: {
       }
     >
       <p className="modal-text">{t('Geben Sie Ihre E-Mail-Adresse und Ihr Kennwort ein. Den Rest findet FreeLook in der Regel selbst heraus.')}</p>
+      {props.first && <p className="modal-text account-notice">{t('Hinweis: FreeLook wird mit KI entwickelt und ist bisher nicht unabhängig geprüft. Näheres unter Datei → Über FreeLook.')}</p>}
       {!inApp && <p className="modal-error">{t('Dies ist die Vorschau im Browser. Ein Konto lässt sich nur in der App einrichten.')}</p>}
 
       <label className="field"><span>{t('E-Mail-Adresse')}</span><input autoFocus type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.org" spellCheck={false} /></label>

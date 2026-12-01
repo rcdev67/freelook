@@ -557,3 +557,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .rules-add { margin-top: 8px; align-self: flex-start; }
 .rules-form { flex: 1; min-width: 0; }
 .rules-heading { margin: 12px 0 8px; font-weight: 600; color: var(--brand); }
+
+/* ---- Hinweis auf die Entwicklung mit KI --------------------------------- */
+
+.backstage-notice, .account-notice { padding: 8px 12px; border-left: 3px solid var(--orange); border-radius: 0 4px 4px 0; background: var(--question-bg); color: var(--text); }

@@ -585,4 +585,10 @@ export const en: Record<string, string> = {
   'Eine Regel wurde auf eine neue Nachricht angewendet.': 'A rule was applied to one new message.',
   'Regeln wurden auf {count} neue Nachrichten angewendet.': 'Rules were applied to {count} new messages.',
   'Die Regeln haben {count} Nachrichten in diesem Ordner erfasst.': 'The rules covered {count} messages in this folder.',
+
+  // ---- Hinweis auf die Entwicklung mit KI ----------------------------------------
+  'FreeLook wird mit KI entwickelt: Der Quelltext stammt zum großen Teil von einer KI. Menschen geben die Richtung vor, entscheiden und verantworten das Projekt, eine unabhängige Sicherheitsprüfung gab es aber bisher nicht. Bitte bewerten Sie FreeLook auch unter diesem Gesichtspunkt, bevor Sie es einsetzen.':
+    'FreeLook is developed with AI: most of the source code was written by an AI. People set the direction, make the decisions and answer for the project, but there has been no independent security review so far. Please take this into account when you assess FreeLook before using it.',
+  'Hinweis: FreeLook wird mit KI entwickelt und ist bisher nicht unabhängig geprüft. Näheres unter Datei → Über FreeLook.':
+    'Note: FreeLook is developed with AI and has not been independently reviewed so far. See File → About FreeLook for details.',
 };

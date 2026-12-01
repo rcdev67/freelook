@@ -12,8 +12,12 @@ Adresse und Kennwort.
 FreeLook ist ein Open-Source-Projekt unter der GNU General Public License,
 Version 3. Beiträge, Anregungen und Hilfe sind willkommen.
 
-FreeLook wird mit Hilfe von KI entwickelt. Sie schreibt einen großen Teil des
-Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
+> **Mit KI entwickelt.** Der Quelltext von FreeLook stammt zum großen Teil von
+> einer KI. Menschen geben die Richtung vor, entscheiden und verantworten das
+> Projekt; eine unabhängige Sicherheitsprüfung gab es aber bisher nicht. Was
+> geprüft ist und was nicht, steht unten unter „Stand“. Bitte bewerten Sie
+> FreeLook auch unter diesem Gesichtspunkt, bevor Sie es einsetzen – gerade
+> weil ein Mail-Programm Zugang zu Ihrer gesamten Post hat.
 
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
