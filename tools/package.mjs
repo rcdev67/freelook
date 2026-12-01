@@ -49,7 +49,15 @@ const [folder] = await packager({
   appCopyright: 'GPL-3.0',
   win32metadata: { CompanyName: 'FreeLook', ProductName: 'FreeLook', FileDescription: 'FreeLook' },
   // Zwischenspeicher der Werkzeuge (node_modules/.vite und ähnliche) nennen Pfade des Rechners, auf dem gebaut wurde.
-  ignore: (file) => !!file && (!keep.test(file) || file.startsWith('/dist-electron/test-') || file.startsWith('/node_modules/.')),
+  ignore: (file) =>
+    !!file && (
+      !keep.test(file) ||
+      file.startsWith('/dist-electron/test-') ||
+      file.startsWith('/node_modules/.') ||
+      // Beispiele und Testdaten der Bibliotheken gehören nicht ins Programm. pst-extractor bringt
+      // ganze Beispiel-Postfächer mit; sie würden den Installer um ein Drittel vergrößern.
+      /^\/node_modules\/[^/]+\/(example|examples|test|tests|testdata)(\/|$)/.test(file)
+    ),
 });
 console.log('  ' + path.relative(root, folder));
 
