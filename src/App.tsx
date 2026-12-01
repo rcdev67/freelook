@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { backend, enableDemo, inApp } from './backend';
-import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, SortOrder, Task, UpdateInfo } from './backend/types';
+import type { AccountInfo, CalEvent, Contact, Draft, Folder, ImportProgress, MessageFull, MessageSummary, NewAccount, SortOrder, Task, UpdateInfo } from './backend/types';
 import { MAIL_CATEGORIES } from './categories';
 import { planRules, type Rule } from './rules';
 import { buildRows } from './threads';
@@ -14,6 +14,7 @@ import { FolderPane, type FolderRef } from './components/FolderPane';
 import { MessageList } from './components/MessageList';
 import { ContactDialog, newContact, PeopleView } from './components/People';
 import { ReadingPane } from './components/ReadingPane';
+import { ImportDialog } from './components/Import';
 import { RulesDialog } from './components/Rules';
 import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
 import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
@@ -35,6 +36,7 @@ type DialogState =
   | { kind: 'categories' }
   | { kind: 'rules' }
   | { kind: 'outbox' }
+  | { kind: 'import' }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
@@ -251,6 +253,12 @@ export function App() {
   // ---- Konten und Ordner --------------------------------------------------
   /** Stand des Posteingangs je Konto beim letzten Abruf, um neue Post zu erkennen. */
   const inboxSeen = useRef(new Map<string, { total: number; unread: number }>());
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
+  /** Läuft ein Import, kommen viele Nachrichten auf einmal; dann soll nicht jede als neue Post gemeldet werden. */
+  const importing = useRef(false);
+  useEffect(() => {
+    window.freelook?.onImport(setImportProgress);
+  }, []);
 
   const refreshFolders = useCallback(async (accountId: string) => {
     const list = await backend.folders(accountId);
@@ -258,7 +266,7 @@ export function App() {
     if (inbox) {
       const before = inboxSeen.current.get(accountId);
       // Nur wenn Nachrichten dazugekommen sind; „als ungelesen markieren“ ändert die Gesamtzahl nicht.
-      if (before && inbox.total > before.total && inbox.unread > before.unread && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      if (!importing.current && before && inbox.total > before.total && inbox.unread > before.unread && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         const count = inbox.unread - before.unread;
         new Notification('FreeLook', { body: count === 1 ? t('Eine neue Nachricht im Posteingang') : t('{count} neue Nachrichten im Posteingang', { count }) });
       }
@@ -931,6 +939,13 @@ export function App() {
     if (tab === 'folder') {
       const id = accountId;
       return [
+        {
+          label: t('Umzug'),
+          buttons: [{
+            id: 'import', label: t('Postfach\nübernehmen'), icon: 'download', large: true, tone: 'blue',
+            title: t('Die Post eines anderen Kontos in dieses Postfach kopieren'), onClick: () => setDialog({ kind: 'import' }),
+          }],
+        },
         { label: t('Neu'), buttons: [{ id: 'new', label: t('Neuer\nOrdner'), icon: 'folderPlus', large: true, tone: 'orange', onClick: id ? () => createFolder(id, folder && !folder.role ? folder : null) : undefined }] },
         {
           label: t('Aktionen'),
@@ -1277,6 +1292,7 @@ export function App() {
           onSettings={setSettings}
           onBack={() => setBackstage(null)}
           onAddAccount={() => setDialog({ kind: 'account' })}
+          onImport={() => { setBackstage(null); setDialog({ kind: 'import' }); }}
           onRemoveAccount={removeAccount}
         />
       )}
@@ -1361,6 +1377,24 @@ export function App() {
             })}
           </div>
         </Modal>
+      )}
+      {dialog?.kind === 'import' && (
+        <ImportDialog
+          accounts={accounts.filter((a) => !a.demo)}
+          folders={folders}
+          targetId={accountId}
+          progress={importProgress}
+          onRunning={(running) => {
+            importing.current = running;
+            if (running) setImportProgress(null);
+          }}
+          onDone={(id) => {
+            refreshFolders(id).catch(() => undefined);
+            setReload((n) => n + 1);
+          }}
+          onAddAccount={() => setDialog({ kind: 'account' })}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === 'rules' && (
         <RulesDialog

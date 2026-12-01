@@ -41,6 +41,8 @@ export function Backstage(props: {
   onSettings: (next: Settings) => void;
   onBack: () => void;
   onAddAccount: () => void;
+  /** Öffnet den Dialog, der die Post eines anderen Kontos übernimmt. */
+  onImport: () => void;
   onRemoveAccount: (account: AccountInfo) => void;
 }) {
   const { settings } = props;
@@ -78,6 +80,9 @@ export function Backstage(props: {
             ))}
             {real.length === 0 && <p className="backstage-text">{t('Noch ist kein Postfach verbunden.')}</p>}
             <button className="button is-primary backstage-add" onClick={props.onAddAccount}><Icon name="plus" size={14} /> {t('Konto hinzufügen')}</button>
+            <h2 className="backstage-sub">{t('Umzug')}</h2>
+            <p className="backstage-text">{t('Alte Post mitnehmen: Richten Sie das bisherige Postfach als weiteres Konto ein, dann kopiert FreeLook seine Ordner in das neue.')}</p>
+            <button className="button" onClick={props.onImport}><Icon name="download" size={14} /> {t('Postfach übernehmen …')}</button>
           </>
         )}
 

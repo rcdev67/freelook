@@ -21,7 +21,7 @@ version 3. Contributions, ideas and help are welcome.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.5.0)
+## Status (version 0.6.0)
 
 **Available:**
 
@@ -53,6 +53,11 @@ Outlook is a trademark of Microsoft Corporation.
 - **Rules:** move, categorize, flag, mark as read or delete new mail in the
   inbox by sender, recipient or subject. The rules run in the program, not on
   the server.
+- **Migration:** take over the mail of another mailbox (Folder → Take Over
+  Mailbox). The old mailbox is set up as a further account; FreeLook copies
+  the selected folders with date, read status, flags and categories. The old
+  mailbox stays unchanged, and a repeated run skips what has already been
+  copied.
 - **Attachments:** attach (also by dragging or from the clipboard), save one
   by one or all at once, preview for pictures, text files and PDF, a reminder
   before sending when the text mentions an attachment and none is attached, a
@@ -92,8 +97,8 @@ Outlook is a trademark of Microsoft Corporation.
 1. Testing against real mailboxes (IMAP providers, JMAP servers)
 2. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
    JMAP where a server offers it)
-3. Migration help: bringing mail, appointments and contacts from the previous
-   program or mailbox into the new one
+3. Migration help for appointments and contacts, and for mail that is not in
+   a mailbox but in a file (PST from Outlook, mbox, .eml)
 4. Encryption and signing (OpenPGP, S/MIME)
 5. Offline storage: reading and writing without a connection
 6. Rules and out-of-office reply on the server (Sieve), preview for Office
@@ -195,6 +200,7 @@ npm did not run Electron’s install script. In that case run
 | `electron/client.ts` | What every connection must be able to do (`MailClient`) |
 | `electron/jmap.ts` | JMAP connection |
 | `electron/imap.ts` | Connection over IMAP and SMTP |
+| `electron/import.ts` | Takes folders of one account over into another |
 | `electron/discover.ts` | Works out the servers from the email address |
 | `electron/preload.ts` | The only bridge between interface and main process |
 | `src/backend/types.ts` | The `Backend` interface the user interface knows |

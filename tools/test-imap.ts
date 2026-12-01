@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { ImapFlow } from 'imapflow';
 import { SMTPServer } from 'smtp-server';
 import { ImapClient } from '../electron/imap';
+import { runImport } from '../electron/import';
 import type { Draft, Folder } from '../src/backend/types';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -305,6 +306,80 @@ async function main(): Promise<void> {
     await other.logout();
     const timeout = new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('Der Server hat die neue Nachricht nicht gemeldet.')), 8000));
     await Promise.race([announced, timeout]);
+
+    step('Import: ein altes Postfach in ein neues übernehmen');
+    const letter = (id: string, subject: string) =>
+      bytes(['From: Alt <alt@example.org>', 'To: Test <test@example.org>', `Subject: ${subject}`, `Message-ID: <${id}@alt.example>`, '', `Text von ${subject}`, ''].join('\r\n'));
+    const oldServer = hoodiecrow({
+      plugins: ['UIDPLUS', 'MOVE', 'SPECIAL-USE', 'LITERALPLUS'],
+      storage: {
+        INBOX: { messages: [
+          { raw: letter('a1', 'Alte Post eins'), internaldate: '03-Mar-2024 09:30:00 +0100', flags: ['\\Seen', '\\Flagged'] },
+          { raw: letter('a2', 'Alte Post zwei'), internaldate: '04-Apr-2025 10:00:00 +0200' },
+        ] },
+        '': { separator: '/', folders: {
+          'Sent Items': { 'special-use': '\\Sent', messages: [{ raw: letter('a3', 'Alte Antwort'), internaldate: '05-May-2025 11:00:00 +0200', flags: ['\\Seen', '\\Answered'] }] },
+          Trash: { 'special-use': '\\Trash', messages: [{ raw: letter('a4', 'Alter Müll'), internaldate: '06-Jun-2025 12:00:00 +0200' }] },
+          Kunden: { folders: { Roth: { messages: [{ raw: letter('a5', 'Akte Roth'), internaldate: '07-Jul-2025 13:00:00 +0200', flags: ['\\Seen', '$label3'] }] } } },
+        } },
+      },
+    });
+    const newServer = hoodiecrow({
+      plugins: ['UIDPLUS', 'MOVE', 'SPECIAL-USE', 'LITERALPLUS'],
+      storage: { INBOX: { messages: [{ raw: letter('n1', 'Schon im neuen Postfach'), internaldate: '01-Dec-2026 08:00:00 +0100' }] }, '': { separator: '/', folders: { Gesendet: {}, Papierkorb: {} } } },
+    });
+    await new Promise<void>((resolve) => oldServer.listen(IMAP_PORT + 1, resolve));
+    await new Promise<void>((resolve) => newServer.listen(IMAP_PORT + 2, resolve));
+    const from = new ImapClient({ ...imap, port: IMAP_PORT + 1 }, undefined, 'testuser', 'testpass', 'alt@example.org', '');
+    const to = new ImapClient({ ...imap, port: IMAP_PORT + 2 }, undefined, 'testuser', 'testpass', 'test@example.org', '');
+    try {
+      const fromFolders = await from.folders();
+      // Übernommen wird alles außer dem Papierkorb.
+      const wanted = fromFolders.filter((f) => f.role !== 'trash').map((f) => f.id);
+      const steps: number[] = [];
+      const first = await runImport(from, to, { sourceAccountId: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: true }, (p) => steps.push(p.done), () => false);
+      assert.deepEqual([first.copied, first.skipped, first.failed, first.cancelled], [4, 0, 0, false], first.errors.join('; '));
+      assert.equal(steps[steps.length - 1], 4);
+
+      const inboxNow = await to.messages('INBOX', { position: 0, limit: 50, sort: { by: 'date', ascending: true } });
+      // Geordnet wird nach dem Datum des Eingangs: Die übernommene alte Post steht unten, obwohl sie zuletzt abgelegt wurde.
+      assert.deepEqual(inboxNow.items.map((m) => m.subject), ['Alte Post eins', 'Alte Post zwei', 'Schon im neuen Postfach']);
+      const newestFirst = await to.messages('INBOX', { position: 0, limit: 50 });
+      assert.deepEqual(newestFirst.items.map((m) => m.subject), ['Schon im neuen Postfach', 'Alte Post zwei', 'Alte Post eins']);
+      const one = inboxNow.items.find((m) => m.subject === 'Alte Post eins')!;
+      assert.equal(one.seen, true, 'gelesen bleibt gelesen');
+      assert.equal(one.flagged, true, 'die Kennzeichnung bleibt');
+      assert.equal(one.receivedAt.slice(0, 10), '2024-03-03', 'das Datum des Eingangs bleibt');
+      assert.equal(inboxNow.items.find((m) => m.subject === 'Alte Post zwei')!.seen, false, 'ungelesen bleibt ungelesen');
+      // „Sent Items“ der Quelle landet im Ordner für Gesendetes des Ziels, auch wenn der anders heißt.
+      const sentNow = await to.messages('Gesendet', { position: 0, limit: 50 });
+      assert.deepEqual(sentNow.items.map((m) => [m.subject, m.answered]), [['Alte Antwort', true]]);
+      // Eigene Ordner werden mit ihrem Platz im Baum angelegt.
+      const toFolders = await to.folders();
+      assert.equal(toFolders.find((f) => f.id === 'Kunden/Roth')?.parentId, 'Kunden');
+      const file = (await to.messages('Kunden/Roth', { position: 0, limit: 50 })).items[0];
+      assert.equal(file.subject, 'Akte Roth');
+      assert.deepEqual(file.categories, ['$label3'], 'die Kategorie bleibt');
+      assert.equal((await to.message(file.id)).text?.trim(), 'Text von Akte Roth');
+      assert.equal((await to.messages('Papierkorb', { position: 0, limit: 50 })).total, 0, 'der Papierkorb war nicht gewählt');
+      assert.equal((await from.messages('INBOX', { position: 0, limit: 50 })).total, 2, 'das alte Postfach bleibt unverändert');
+
+      // Ein zweiter Lauf kopiert nichts doppelt.
+      const second = await runImport(from, to, { sourceAccountId: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: true }, () => undefined, () => false);
+      assert.deepEqual([second.copied, second.skipped, second.failed], [0, 4, 0]);
+      assert.equal((await to.messages('INBOX', { position: 0, limit: 50 })).total, 3);
+
+      // Ein Abbruch hält an und meldet es.
+      let calls = 0;
+      const third = await runImport(from, to, { sourceAccountId: 'alt', targetAccountId: 'neu', folderIds: wanted, skipExisting: false }, () => undefined, () => ++calls > 2);
+      assert.equal(third.cancelled, true);
+      assert.ok(third.copied < 4);
+    } finally {
+      from.close();
+      to.close();
+      oldServer.close();
+      newServer.close();
+    }
 
     console.log('IMAP/SMTP: alle Prüfungen bestanden.');
   } finally {

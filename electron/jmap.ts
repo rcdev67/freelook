@@ -3,7 +3,7 @@
 
 import type {
   Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult,
-  MessageFull, MessageSummary,
+  MessageFull, MessageSummary, RawMessage,
 } from '../src/backend/types';
 
 import { categoriesOf } from '../src/categories';
@@ -249,6 +249,48 @@ export class JmapClient implements MailClient {
     if (flags.seen !== undefined) patch['keywords/$seen'] = flags.seen ? true : null;
     if (flags.flagged !== undefined) patch['keywords/$flagged'] = flags.flagged ? true : null;
     await this.update(Object.fromEntries(ids.map((id) => [id, patch])));
+  }
+
+  async listForImport(folderId: string): Promise<{ id: string; messageId: string }[]> {
+    const ids = await this.allIds({ inMailbox: folderId });
+    const items: { id: string; messageId: string }[] = [];
+    for (let i = 0; i < ids.length; i += 500) {
+      const [[, result]] = await this.call([['Email/get', { accountId: this.accountId, ids: ids.slice(i, i + 500), properties: ['id', 'messageId', 'receivedAt'] }, 'g']]);
+      for (const e of result.list as any[]) items.push({ id: e.id, messageId: (e.messageId || [])[0] || '' });
+    }
+    return items;
+  }
+
+  async raw(id: string): Promise<RawMessage> {
+    const [[, result]] = await this.call([['Email/get', { accountId: this.accountId, ids: [id], properties: ['blobId', 'keywords', 'receivedAt'] }, 'g']]);
+    const e = result.list?.[0];
+    if (!e) throw new Error(t('Die Nachricht ist auf dem Server nicht mehr vorhanden.'));
+    const kw = e.keywords || {};
+    return {
+      source: await this.download(e.blobId, 'nachricht.eml', 'message/rfc822'),
+      seen: !!kw.$seen,
+      flagged: !!kw.$flagged,
+      answered: !!kw.$answered,
+      draft: !!kw.$draft,
+      categories: categoriesOf(Object.keys(kw)),
+      date: e.receivedAt,
+    };
+  }
+
+  async appendRaw(folderId: string, message: RawMessage): Promise<void> {
+    const bytes = Buffer.from(message.source);
+    const blob = await this.upload('nachricht.eml', 'message/rfc822', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    const keywords: Record<string, boolean> = {};
+    if (message.seen) keywords.$seen = true;
+    if (message.flagged) keywords.$flagged = true;
+    if (message.answered) keywords.$answered = true;
+    if (message.draft) keywords.$draft = true;
+    for (const category of message.categories) keywords[category] = true;
+    const [[, result]] = await this.call([['Email/import', {
+      accountId: this.accountId,
+      emails: { i: { blobId: blob.blobId, mailboxIds: { [folderId]: true }, keywords, receivedAt: message.date } },
+    }, 'i']]);
+    this.check(result);
   }
 
   async setCategories(ids: string[], add: string[], remove: string[]): Promise<void> {

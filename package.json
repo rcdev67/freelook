@@ -1,6 +1,6 @@
 {
   "name": "freelook",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Freier Mail-Client mit der Bedienung des klassischen Outlook, offen für alle Mailserver",
   "main": "dist-electron/main.js",
   "private": true,

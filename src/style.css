@@ -561,3 +561,22 @@ input, textarea, select { font: inherit; color: inherit; }
 /* ---- Hinweis auf die Entwicklung mit KI --------------------------------- */
 
 .backstage-notice, .account-notice { padding: 8px 12px; border-left: 3px solid var(--orange); border-radius: 0 4px 4px 0; background: var(--question-bg); color: var(--text); }
+
+/* ---- Import ------------------------------------------------------------- */
+
+.import-heading { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; font-weight: 600; }
+.import-heading span { flex: 1; }
+.import-heading button { color: var(--brand); font-weight: 400; }
+.import-heading button:hover { text-decoration: underline; }
+.import-folders { max-height: 230px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; }
+.import-folders label { display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 10px; }
+.import-folders label:hover { background: var(--hover); }
+.import-folders span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.import-folders small { color: var(--text-soft); }
+.import-option { margin-top: 10px; padding-left: 0; }
+.import-bar { height: 8px; margin: 14px 0; border-radius: 4px; background: var(--hover-strong); overflow: hidden; }
+.import-bar div { height: 100%; background: var(--brand); transition: width 0.2s; }
+.import-result { display: grid; grid-template-columns: 140px 1fr; gap: 4px 10px; margin: 0 0 10px; }
+.import-result dt { color: var(--text-soft); }
+.import-result dd { margin: 0; font-weight: 600; }
+.backstage-sub { margin: 28px 0 8px; font-size: 18px; font-weight: 400; }

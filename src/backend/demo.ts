@@ -107,6 +107,8 @@ const store = new Map<string, unknown>();
 
 export const demoBackend: Backend = {
   setLanguage: () => Promise.resolve(),
+  startImport: () => Promise.reject(new Error(t('Der Import geht nur in der installierten App.'))),
+  cancelImport: () => Promise.resolve(),
   version: () => Promise.resolve('0.0.0'),
   checkUpdate: () => Promise.resolve(null),
   installUpdate: () => Promise.resolve(),

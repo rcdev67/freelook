@@ -11,7 +11,7 @@ import { simpleParser, type AddressObject } from 'mailparser';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import type {
-  Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult, MessageFull, MessageSummary, ServerEndpoint, SortOrder,
+  Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult, MessageFull, MessageSummary, RawMessage, ServerEndpoint, SortOrder,
 } from '../src/backend/types';
 import { categoriesOf } from '../src/categories';
 import { compareMessages, parseSearch, type SearchQuery } from '../src/search';
@@ -170,6 +170,8 @@ export class ImapClient implements MailClient {
   /** Anlagen zuletzt gelesener Nachrichten, damit Speichern und Weiterleiten nicht neu laden müssen. */
   private parts = new Map<string, { name: string; type: string; content: Buffer }[]>();
   private uploads = new Map<string, Buffer>();
+  /** Je Ordner das Datum des Eingangs der Nachrichten, siehe arrivalDates. */
+  private dates = new Map<string, { validity: string; dates: Map<number, number> }>();
   private watcher: ImapFlow | null = null;
   private watchTimer: NodeJS.Timeout | undefined;
   private onChange: (() => void) | undefined;
@@ -353,15 +355,17 @@ export class ImapClient implements MailClient {
   }
 
   /** Die Nummern der passenden Nachrichten in der gewünschten Reihenfolge. */
-  private async orderedUids(client: ImapFlow, criteria: SearchObject, sort: SortOrder | undefined): Promise<number[]> {
+  private async orderedUids(client: ImapFlow, folderId: string, criteria: SearchObject, sort: SortOrder | undefined): Promise<number[]> {
     const found = (await client.search(criteria, { uid: true })) || [];
     const by = sort?.by || 'date';
     const ascending = !!sort?.ascending;
-    // Die UID steigt mit dem Eingang; nach Datum zu ordnen kostet deshalb keinen weiteren Abruf.
-    // Sehr große Ordner werden nur nach Datum geordnet, sonst müsste jede Nachricht einzeln gelesen werden.
+    // Sehr große Ordner werden nur nach Datum geordnet, sonst müsste von jeder Nachricht der Kopf gelesen werden.
     if (by === 'date' || !found.length || found.length > 20_000) {
-      const byArrival = [...found].sort((x, y) => x - y);
-      return ascending ? byArrival : byArrival.reverse();
+      // Nach dem Datum des Eingangs, nicht nach der Nummer auf dem Server: Die Nummer steigt mit dem Ablegen,
+      // und eine nachträglich übernommene alte Nachricht stünde sonst als neueste oben.
+      const dates = await this.arrivalDates(client, folderId, found);
+      const direction = ascending ? 1 : -1;
+      return [...found].sort((x, y) => ((dates.get(x) || 0) - (dates.get(y) || 0) || x - y) * direction);
     }
     const meta = await client.fetchAll(ranges(found), { uid: true, envelope: true, size: true, internalDate: true }, { uid: true });
     const compare = compareMessages(sort);
@@ -375,6 +379,27 @@ export class ImapClient implements MailClient {
       }))
       .sort(compare)
       .map((m) => m.uid);
+  }
+
+  /**
+   * Das Datum des Eingangs je Nachricht. Es ändert sich nie; einmal gelesen,
+   * bleibt es deshalb im Speicher, und nur neue Nachrichten werden nachgefragt.
+   */
+  private async arrivalDates(client: ImapFlow, folderId: string, uids: number[]): Promise<Map<number, number>> {
+    // Vergibt der Server die Nummern neu, gilt das Gemerkte nicht mehr.
+    const validity = client.mailbox ? String(client.mailbox.uidValidity) : '';
+    let cached = this.dates.get(folderId);
+    if (!cached || cached.validity !== validity) {
+      cached = { validity, dates: new Map() };
+      this.dates.set(folderId, cached);
+    }
+    const missing = uids.filter((uid) => !cached.dates.has(uid));
+    if (missing.length) {
+      for (const m of await client.fetchAll(ranges(missing), { uid: true, internalDate: true }, { uid: true })) {
+        cached.dates.set(m.uid, new Date(m.internalDate || 0).getTime());
+      }
+    }
+    return cached.dates;
   }
 
   /** Liest die Zeilen der Liste für die genannten Nachrichten, in deren Reihenfolge. */
@@ -411,7 +436,7 @@ export class ImapClient implements MailClient {
     const query = parseSearch(options.search || '');
     if (options.search && options.allFolders) return this.searchEverywhere(query, options);
     return this.withBox(folderId, async (client) => {
-      const uids = await this.orderedUids(client, this.criteria(query, options), options.sort);
+      const uids = await this.orderedUids(client, folderId, this.criteria(query, options), options.sort);
       return { items: await this.load(client, folderId, uids.slice(options.position, options.position + options.limit)), total: uids.length };
     });
   }
@@ -430,7 +455,7 @@ export class ImapClient implements MailClient {
     for (const folder of folders) {
       try {
         await this.withBox(folder.id, async (client) => {
-          const uids = await this.orderedUids(client, criteria, options.sort);
+          const uids = await this.orderedUids(client, folder.id, criteria, options.sort);
           total += uids.length;
           hits.push(...(await this.load(client, folder.id, uids.slice(0, wanted))));
         });
@@ -474,6 +499,43 @@ export class ImapClient implements MailClient {
       messageId: parsed.messageId ? [bare(parsed.messageId)] : [],
       references: references.map(bare),
     };
+  }
+
+  async listForImport(folderId: string): Promise<{ id: string; messageId: string }[]> {
+    return this.withBox(folderId, async (client) => {
+      if (!client.mailbox || !client.mailbox.exists) return [];
+      const all = await client.fetchAll('1:*', { uid: true, envelope: true });
+      return all.sort((a, b) => a.uid - b.uid).map((m) => ({ id: messageId(folderId, m.uid), messageId: bare(m.envelope?.messageId || '') }));
+    });
+  }
+
+  async raw(id: string): Promise<RawMessage> {
+    const { uid, path } = splitId(id);
+    const m = await this.withBox(path, (client) => client.fetchOne(String(uid), { uid: true, source: true, flags: true, internalDate: true }, { uid: true }));
+    if (!m || !m.source) throw new Error(t('Die Nachricht ist auf dem Server nicht mehr vorhanden.'));
+    const flags = m.flags || new Set<string>();
+    return {
+      source: m.source,
+      seen: flags.has('\\Seen'),
+      flagged: flags.has('\\Flagged'),
+      answered: flags.has('\\Answered'),
+      draft: flags.has('\\Draft'),
+      categories: categoriesOf(flags),
+      date: new Date(m.internalDate || Date.now()).toISOString(),
+    };
+  }
+
+  async appendRaw(folderId: string, message: RawMessage): Promise<void> {
+    const client = await this.connection();
+    const flags = [
+      ...(message.seen ? ['\\Seen'] : []),
+      ...(message.flagged ? ['\\Flagged'] : []),
+      ...(message.answered ? ['\\Answered'] : []),
+      ...(message.draft ? ['\\Draft'] : []),
+      ...message.categories,
+    ];
+    const result = await client.append(folderId, Buffer.from(message.source), flags, new Date(message.date));
+    if (!result) throw new Error(t('Der Server hat die Nachricht nicht angenommen.'));
   }
 
   async setFlags(ids: string[], flags: { seen?: boolean; flagged?: boolean }): Promise<void> {

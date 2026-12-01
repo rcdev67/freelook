@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld('freelook', {
   onChanged: (handler: (accountId: string) => void) => {
     ipcRenderer.on('freelook:changed', (_event, accountId: string) => handler(accountId));
   },
+  onImport: (handler: (progress: unknown) => void) => {
+    ipcRenderer.on('freelook:import', (_event, progress) => handler(progress));
+  },
   platform: process.platform,
 });

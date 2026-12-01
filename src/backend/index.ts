@@ -1,11 +1,13 @@
 import { DEMO_ACCOUNT, demoBackend } from './demo';
-import type { Backend } from './types';
+import type { Backend, ImportProgress } from './types';
 
 interface Bridge {
   call(method: string, ...args: unknown[]): Promise<unknown>;
   onMailto(handler: (url: string) => void): void;
   /** Der Server hat für dieses Konto eine Änderung gemeldet. */
   onChanged(handler: (accountId: string) => void): void;
+  /** Fortschritt eines laufenden Imports. */
+  onImport(handler: (progress: ImportProgress) => void): void;
   platform: string;
 }
 
@@ -45,7 +47,7 @@ export const backend: Backend = new Proxy({} as Backend, {
         return demoEnabled ? [...real, DEMO_ACCOUNT] : real;
       };
     }
-    if (method === 'addAccount' || method === 'discover' || method === 'openLog' || method === 'printHtml' || method === 'version' || method === 'checkUpdate' || method === 'installUpdate' || method === 'openUpdatePage' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
+    if (method === 'addAccount' || method === 'discover' || method === 'openLog' || method === 'startImport' || method === 'cancelImport' || method === 'printHtml' || method === 'version' || method === 'checkUpdate' || method === 'installUpdate' || method === 'openUpdatePage' || method === 'setLanguage' || method === 'storeGet' || method === 'storeSet') {
       return (...args: unknown[]) => ((inApp ? ipc : demoBackend)[method] as (...a: unknown[]) => unknown)(...args);
     }
     return (accountId: string, ...rest: unknown[]) =>

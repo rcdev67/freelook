@@ -22,7 +22,7 @@ Version 3. Beiträge, Anregungen und Hilfe sind willkommen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.5.0)
+## Stand (Version 0.6.0)
 
 **Vorhanden:**
 
@@ -56,6 +56,11 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - **Regeln:** Neue Post im Posteingang nach Absender, Empfänger oder Betreff
   verschieben, kategorisieren, kennzeichnen, als gelesen markieren oder
   löschen. Die Regeln laufen im Programm, nicht auf dem Server.
+- **Umzug:** Die Post eines anderen Postfachs übernehmen (Ordner → Postfach
+  übernehmen). Das alte Postfach wird als weiteres Konto eingerichtet;
+  FreeLook kopiert die gewählten Ordner mit Datum, Gelesen-Status,
+  Kennzeichnung und Kategorien. Das alte Postfach bleibt unverändert, und ein
+  wiederholter Lauf überspringt, was schon kopiert ist.
 - **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
   oder alle auf einmal speichern, Vorschau für Bilder, Textdateien und PDF,
   Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
@@ -96,8 +101,8 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
 2. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
    (und JMAP, wo ein Server es anbietet)
-3. Umzugshilfe: Post, Termine und Kontakte aus dem bisherigen Programm oder
-   Postfach in das neue übernehmen
+3. Umzugshilfe für Termine und Kontakte, und für Post, die nicht in einem
+   Postfach, sondern in einer Datei liegt (PST aus Outlook, mbox, .eml)
 4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
 5. Offline-Speicher: lesen und schreiben ohne Verbindung
 6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
@@ -200,6 +205,7 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `electron/client.ts` | Was jede Anbindung können muss (`MailClient`) |
 | `electron/jmap.ts` | JMAP-Anbindung |
 | `electron/imap.ts` | Anbindung über IMAP und SMTP |
+| `electron/import.ts` | Übernimmt Ordner eines Kontos in ein anderes |
 | `electron/discover.ts` | Ermittelt die Server aus der E-Mail-Adresse |
 | `electron/preload.ts` | Die einzige Brücke zwischen Oberfläche und Hauptprozess |
 | `src/backend/types.ts` | Die Schnittstelle `Backend`, die die Oberfläche kennt |

@@ -6,9 +6,10 @@ import type { MailClient } from './client';
 import { discover } from './discover';
 import { setLang, t } from './i18n';
 import { ImapClient } from './imap';
+import { runImport } from './import';
 import { JmapClient, normalizeUrl } from './jmap';
 import { checkUpdate, downloadAndRun, REPOSITORY } from './update';
-import type { AccountInfo, Attachment, Draft, ListOptions, NewAccount, ServerSettings, UpdateInfo } from '../src/backend/types';
+import type { AccountInfo, Attachment, Draft, ImportRequest, ListOptions, NewAccount, ServerSettings, UpdateInfo } from '../src/backend/types';
 
 interface StoredAccount extends AccountInfo {
   settings: ServerSettings;
@@ -18,6 +19,8 @@ interface StoredAccount extends AccountInfo {
 
 let win: BrowserWindow | null = null;
 const clients = new Map<string, MailClient>();
+let importRunning = false;
+let importCancelled = false;
 /** Kennwörter, die sich auf diesem System nicht verschlüsselt ablegen lassen, gelten nur bis zum Beenden. */
 const sessionPasswords = new Map<string, string>();
 
@@ -328,6 +331,32 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
   },
 
   uploadAttachment: async (accountId: string, name: string, type: string, data: ArrayBuffer) => client(accountId).upload(name, type, data),
+
+  /** Übernimmt Ordner eines Kontos in ein anderes. Den Fortschritt erfährt die Oberfläche laufend über eine Meldung. */
+  async startImport(request: ImportRequest) {
+    if (importRunning) throw new Error(t('Es läuft bereits ein Import.'));
+    if (request.sourceAccountId === request.targetAccountId) throw new Error(t('Quelle und Ziel müssen verschiedene Konten sein.'));
+    importRunning = true;
+    importCancelled = false;
+    try {
+      const summary = await runImport(
+        client(request.sourceAccountId),
+        client(request.targetAccountId),
+        request,
+        (progress) => win?.webContents.send('freelook:import', progress),
+        () => importCancelled,
+      );
+      log(`Import: ${summary.copied} kopiert, ${summary.skipped} übersprungen, ${summary.failed} gescheitert${summary.cancelled ? ', abgebrochen' : ''}`);
+      for (const line of summary.errors) log(`Import: ${line}`);
+      return summary;
+    } finally {
+      importRunning = false;
+    }
+  },
+
+  async cancelImport() {
+    importCancelled = true;
+  },
 
   version: async () => app.getVersion(),
 

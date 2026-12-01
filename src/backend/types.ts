@@ -154,6 +154,46 @@ export interface ListResult {
   total: number;
 }
 
+/** Auftrag, Ordner eines Kontos in ein anderes zu übernehmen. */
+export interface ImportRequest {
+  sourceAccountId: string;
+  targetAccountId: string;
+  /** Die Ordner der Quelle, die übernommen werden. */
+  folderIds: string[];
+  /** Nachrichten überspringen, die im Ziel schon liegen (erkannt an der Message-ID). */
+  skipExisting: boolean;
+}
+
+export interface ImportProgress {
+  /** Der Ordner, der gerade an der Reihe ist. */
+  folder: string;
+  done: number;
+  total: number;
+  copied: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface ImportSummary {
+  copied: number;
+  skipped: number;
+  failed: number;
+  cancelled: boolean;
+  /** Die ersten Fehlermeldungen, je mit dem Namen des Ordners. */
+  errors: string[];
+}
+
+/** Eine Nachricht, wie sie auf dem Server liegt, mit dem, was beim Kopieren erhalten bleiben soll. */
+export interface RawMessage {
+  source: Uint8Array;
+  seen: boolean;
+  flagged: boolean;
+  answered: boolean;
+  draft: boolean;
+  categories: string[];
+  date: string;
+}
+
 /** Eine neuere Fassung von FreeLook, wie sie die Suche nach Updates meldet. */
 export interface UpdateInfo {
   version: string;
@@ -199,6 +239,9 @@ export interface Backend {
   /** Fragt nach einem Ordner und legt alle Anlagen dort ab. Liefert die Zahl der gespeicherten Dateien. */
   saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;
   uploadAttachment(accountId: string, name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
+  /** Übernimmt Ordner eines Kontos in ein anderes. Läuft, bis alles kopiert oder abgebrochen ist. */
+  startImport(request: ImportRequest): Promise<ImportSummary>;
+  cancelImport(): Promise<void>;
   /** Die laufende Version des Programms. */
   version(): Promise<string>;
   /** Sucht nach einer neueren Fassung; null, wenn es keine gibt. */

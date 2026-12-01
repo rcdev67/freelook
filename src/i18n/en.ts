@@ -591,4 +591,39 @@ export const en: Record<string, string> = {
     'FreeLook is developed with AI: most of the source code was written by an AI. People set the direction, make the decisions and answer for the project, but there has been no independent security review so far. Please take this into account when you assess FreeLook before using it.',
   'Hinweis: FreeLook wird mit KI entwickelt und ist bisher nicht unabhängig geprüft. Näheres unter Datei → Über FreeLook.':
     'Note: FreeLook is developed with AI and has not been independently reviewed so far. See File → About FreeLook for details.',
+
+  // ---- Import: Postfach übernehmen (Version 0.6.0) -----------------------------
+  'Postfach übernehmen': 'Take Over Mailbox',
+  'Postfach\nübernehmen': 'Take Over\nMailbox',
+  'Postfach übernehmen …': 'Take over mailbox …',
+  'Umzug': 'Migration',
+  'Die Post eines anderen Kontos in dieses Postfach kopieren': 'Copy the mail of another account into this mailbox',
+  'Alte Post mitnehmen: Richten Sie das bisherige Postfach als weiteres Konto ein, dann kopiert FreeLook seine Ordner in das neue.':
+    'Bring your old mail along: set up the previous mailbox as a further account, then FreeLook copies its folders into the new one.',
+  'Um die Post eines anderen Postfachs zu übernehmen, richten Sie das alte Postfach zuerst als weiteres Konto ein. Danach kopiert FreeLook die gewünschten Ordner in Ihr neues Postfach.':
+    'To take over the mail of another mailbox, first set up the old mailbox as a further account. FreeLook then copies the folders you want into your new mailbox.',
+  'FreeLook kopiert die gewählten Ordner mit allen Nachrichten, samt Datum, Gelesen-Status und Kennzeichnung. Das alte Postfach bleibt unverändert.':
+    'FreeLook copies the selected folders with all their messages, including date, read status and flags. The old mailbox stays unchanged.',
+  'Von (alt)': 'From (old)',
+  'Nach (neu)': 'To (new)',
+  'Ordner des alten Postfachs': 'Folders of the old mailbox',
+  'Keine': 'None',
+  'Die Ordner dieses Kontos sind noch nicht geladen.': 'The folders of this account have not been loaded yet.',
+  'Nachrichten überspringen, die im neuen Postfach schon liegen': 'Skip messages that are already in the new mailbox',
+  '{count} Nachrichten sind gewählt. Standardordner wie Posteingang und Gesendete Elemente landen im entsprechenden Ordner des neuen Postfachs; alle anderen werden dort mit demselben Namen angelegt.':
+    '{count} messages are selected. Default folders such as Inbox and Sent Items go into the matching folder of the new mailbox; all others are created there with the same name.',
+  'Übernehmen': 'Take Over',
+  'Die Nachrichten werden kopiert. Sie können währenddessen weiterarbeiten; lassen Sie FreeLook aber geöffnet.': 'The messages are being copied. You can keep working meanwhile, but leave FreeLook open.',
+  '{done} von {total} · Ordner „{folder}“ · {copied} kopiert, {skipped} übersprungen, {failed} gescheitert': '{done} of {total} · folder “{folder}” · {copied} copied, {skipped} skipped, {failed} failed',
+  'Die Ordner werden gezählt …': 'Counting the folders …',
+  'Der Import wurde abgebrochen. Ein neuer Lauf überspringt, was schon kopiert ist.': 'The import was cancelled. A new run skips what has already been copied.',
+  'Der Import ist abgeschlossen.': 'The import is complete.',
+  'Kopiert': 'Copied',
+  'Übersprungen': 'Skipped',
+  'Gescheitert': 'Failed',
+  'Der Import geht nur in der installierten App.': 'Importing only works in the installed app.',
+  'Es läuft bereits ein Import.': 'An import is already running.',
+  'Quelle und Ziel müssen verschiedene Konten sein.': 'Source and target have to be different accounts.',
+  'Der Ordner „{name}“ ließ sich im Zielpostfach nicht anlegen.': 'The folder “{name}” could not be created in the target mailbox.',
+  'Der Server hat die Nachricht nicht angenommen.': 'The server did not accept the message.',
 };
