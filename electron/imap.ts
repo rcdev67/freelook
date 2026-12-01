@@ -11,8 +11,10 @@ import { simpleParser, type AddressObject } from 'mailparser';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import type {
-  Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult, MessageFull, MessageSummary, ServerEndpoint,
+  Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult, MessageFull, MessageSummary, ServerEndpoint, SortOrder,
 } from '../src/backend/types';
+import { categoriesOf } from '../src/categories';
+import { compareMessages, parseSearch, type SearchQuery } from '../src/search';
 import type { MailClient } from './client';
 import { t } from './i18n';
 
@@ -109,13 +111,37 @@ function importance(headers: Buffer | undefined): MessageSummary['importance'] {
   return 'normal';
 }
 
+/**
+ * Die Nachricht, mit der ein Verlauf begann: die erste Kennung aus „References“,
+ * sonst die aus „In-Reply-To“, sonst die eigene. Nachrichten mit derselben
+ * Wurzel gehören zu einer Unterhaltung.
+ */
+function threadRoot(headers: Buffer | undefined, ownId: string | undefined): string {
+  // Lange Kopfzeilen sind umbrochen; die Fortsetzung beginnt mit einem Leerzeichen.
+  const text = (headers?.toString('latin1') || '').replace(/\r?\n[ \t]+/g, ' ');
+  const first = (name: string) => text.match(new RegExp(`^${name}:.*?<([^>]+)>`, 'im'))?.[1];
+  return first('references') || first('in-reply-to') || (ownId ? bare(ownId) : '');
+}
+
+/** Fasst aufeinanderfolgende Nummern zu Bereichen zusammen (1,2,3,7 wird 1:3,7), damit der Befehl an den Server kurz bleibt. */
+function ranges(uids: number[]): string {
+  const sorted = [...uids].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    while (i + 1 < sorted.length && sorted[i + 1] === sorted[i] + 1) i++;
+    parts.push(start === sorted[i] ? String(start) : `${start}:${sorted[i]}`);
+  }
+  return parts.join(',');
+}
+
 function summary(path: string, m: FetchMessageObject, preview: string): MessageSummary {
   const env = m.envelope || {};
   const flags = m.flags || new Set<string>();
   const id = messageId(path, m.uid);
   return {
     id,
-    threadId: env.messageId || id,
+    threadId: threadRoot(m.headers, env.messageId) || id,
     folderIds: [path],
     from: addresses(env.from),
     to: addresses(env.to),
@@ -130,10 +156,11 @@ function summary(path: string, m: FetchMessageObject, preview: string): MessageS
     hasAttachment: leaves(m.bodyStructure).some(isAttachment),
     size: m.size || 0,
     importance: importance(m.headers),
+    categories: categoriesOf(flags),
   };
 }
 
-const LIST_QUERY = { uid: true, envelope: true, flags: true, bodyStructure: true, size: true, internalDate: true, headers: ['importance', 'x-priority'] };
+const LIST_QUERY = { uid: true, envelope: true, flags: true, bodyStructure: true, size: true, internalDate: true, headers: ['importance', 'x-priority', 'references', 'in-reply-to'] };
 
 export class ImapClient implements MailClient {
   private conn: ImapFlow | null = null;
@@ -143,6 +170,10 @@ export class ImapClient implements MailClient {
   /** Anlagen zuletzt gelesener Nachrichten, damit Speichern und Weiterleiten nicht neu laden müssen. */
   private parts = new Map<string, { name: string; type: string; content: Buffer }[]>();
   private uploads = new Map<string, Buffer>();
+  private watcher: ImapFlow | null = null;
+  private watchTimer: NodeJS.Timeout | undefined;
+  private onChange: (() => void) | undefined;
+  private closed = false;
 
   constructor(
     private readonly imap: ServerEndpoint,
@@ -162,17 +193,68 @@ export class ImapClient implements MailClient {
     return new Error(t('Der Server {host} ist nicht erreichbar ({cause}).', { host, cause: String(cause) }));
   }
 
+  private create(): ImapFlow {
+    return new ImapFlow({
+      host: this.imap.host,
+      port: this.imap.port,
+      secure: this.imap.security === 'tls',
+      doSTARTTLS: this.imap.security === 'starttls' ? true : this.imap.security === 'none' ? false : undefined,
+      auth: { user: this.username, pass: this.password },
+      logger: false,
+    });
+  }
+
+  /**
+   * Hält eine zweite Verbindung auf dem Posteingang offen. Der Server meldet
+   * darüber von sich aus, wenn Post kommt oder sich etwas ändert (IDLE), und
+   * die Oberfläche muss nicht im Minutentakt nachfragen. Reißt die Verbindung
+   * ab, wird sie nach einer halben Minute neu aufgebaut.
+   */
+  watch(onChange: () => void): void {
+    this.onChange = onChange;
+    void this.startWatch();
+  }
+
+  private async startWatch(): Promise<void> {
+    if (this.closed || this.watcher) return;
+    const watcher = this.create();
+    this.watcher = watcher;
+    const again = () => {
+      if (this.watcher !== watcher) return;
+      this.watcher = null;
+      if (!this.closed) this.watchTimer = setTimeout(() => void this.startWatch(), 30_000);
+    };
+    const notify = () => this.onChange?.();
+    watcher.on('error', () => undefined);
+    watcher.on('close', again);
+    watcher.on('exists', notify);
+    watcher.on('expunge', notify);
+    watcher.on('flags', notify);
+    try {
+      await watcher.connect();
+      await watcher.mailboxOpen('INBOX');
+      // Die Bibliothek beginnt erst nach einer Viertelminute Ruhe von selbst zu lauschen; hier soll es sofort gelten.
+      void (async () => {
+        while (this.watcher === watcher && watcher.usable) {
+          try {
+            await watcher.idle();
+          } catch {
+            return;
+          }
+          // Kehrt das Lauschen sofort zurück (Server ohne IDLE), soll daraus keine Dauerschleife werden.
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      })();
+    } catch {
+      watcher.close();
+      again();
+    }
+  }
+
   private connection(): Promise<ImapFlow> {
     if (this.conn?.usable) return Promise.resolve(this.conn);
     if (!this.connecting) {
-      const client = new ImapFlow({
-        host: this.imap.host,
-        port: this.imap.port,
-        secure: this.imap.security === 'tls',
-        doSTARTTLS: this.imap.security === 'starttls' ? true : this.imap.security === 'none' ? false : undefined,
-        auth: { user: this.username, pass: this.password },
-        logger: false,
-      });
+      const client = this.create();
       // Ohne diesen Empfänger beendet ein Verbindungsabbruch den ganzen Hauptprozess.
       client.on('error', () => undefined);
       client.on('close', () => {
@@ -199,6 +281,10 @@ export class ImapClient implements MailClient {
   }
 
   close(): void {
+    this.closed = true;
+    clearTimeout(this.watchTimer);
+    this.watcher?.close();
+    this.watcher = null;
     this.conn?.close();
     this.conn = null;
   }
@@ -254,47 +340,105 @@ export class ImapClient implements MailClient {
     return this.folderCache.find((f) => f.role === role)?.id || null;
   }
 
-  async messages(folderId: string, options: ListOptions): Promise<ListResult> {
-    return this.withBox(folderId, async (client) => {
-      const query: SearchObject = {};
-      if (options.unreadOnly) query.seen = false;
-      if (options.search) query.text = options.search;
-      if (!Object.keys(query).length) query.all = true;
-      const found = (await client.search(query, { uid: true })) || [];
-      // Die UID steigt mit dem Eingang; die höchsten sind die neuesten.
-      const uids = [...found].sort((a, b) => b - a);
-      const page = uids.slice(options.position, options.position + options.limit);
-      if (!page.length) return { items: [], total: uids.length };
+  private criteria(query: SearchQuery, options: ListOptions): SearchObject {
+    const criteria: SearchObject = {};
+    if (options.unreadOnly || query.unread) criteria.seen = false;
+    if (query.flagged) criteria.flagged = true;
+    if (query.from) criteria.from = query.from;
+    if (query.to) criteria.to = query.to;
+    if (query.subject) criteria.subject = query.subject;
+    if (query.text) criteria.text = query.text;
+    if (!Object.keys(criteria).length) criteria.all = true;
+    return criteria;
+  }
 
-      const fetched = await client.fetchAll(page.join(','), LIST_QUERY, { uid: true });
+  /** Die Nummern der passenden Nachrichten in der gewünschten Reihenfolge. */
+  private async orderedUids(client: ImapFlow, criteria: SearchObject, sort: SortOrder | undefined): Promise<number[]> {
+    const found = (await client.search(criteria, { uid: true })) || [];
+    const by = sort?.by || 'date';
+    const ascending = !!sort?.ascending;
+    // Die UID steigt mit dem Eingang; nach Datum zu ordnen kostet deshalb keinen weiteren Abruf.
+    // Sehr große Ordner werden nur nach Datum geordnet, sonst müsste jede Nachricht einzeln gelesen werden.
+    if (by === 'date' || !found.length || found.length > 20_000) {
+      const byArrival = [...found].sort((x, y) => x - y);
+      return ascending ? byArrival : byArrival.reverse();
+    }
+    const meta = await client.fetchAll(ranges(found), { uid: true, envelope: true, size: true, internalDate: true }, { uid: true });
+    const compare = compareMessages(sort);
+    return meta
+      .map((m) => ({
+        uid: m.uid,
+        from: addresses(m.envelope?.from),
+        subject: m.envelope?.subject || '',
+        size: m.size || 0,
+        receivedAt: new Date(m.internalDate || m.envelope?.date || 0).toISOString(),
+      }))
+      .sort(compare)
+      .map((m) => m.uid);
+  }
 
-      // Vorschautexte: je Lage des Textteils ein Abruf für alle betroffenen Nachrichten.
-      const previews = new Map<number, string>();
-      const groups = new Map<string, { node: MessageStructureObject; uid: number }[]>();
-      for (const m of fetched) {
-        const node = previewPart(m.bodyStructure);
-        if (!node) continue;
-        const key = node.part || '1';
-        groups.set(key, [...(groups.get(key) || []), { node, uid: m.uid }]);
-      }
-      for (const [key, entries] of groups) {
-        try {
-          const parts = await client.fetchAll(entries.map((e) => e.uid).join(','), { uid: true, bodyParts: [{ key, start: 0, maxLength: 1200 }] }, { uid: true });
-          for (const p of parts) {
-            const data = p.bodyParts ? [...p.bodyParts.values()][0] : undefined;
-            const node = entries.find((e) => e.uid === p.uid)?.node;
-            if (data && node) previews.set(p.uid, decodePart(data, node));
-          }
-        } catch {
-          // Die Vorschau ist Beiwerk; ohne sie bleibt die Liste benutzbar.
+  /** Liest die Zeilen der Liste für die genannten Nachrichten, in deren Reihenfolge. */
+  private async load(client: ImapFlow, folderId: string, page: number[]): Promise<MessageSummary[]> {
+    if (!page.length) return [];
+    const fetched = await client.fetchAll(ranges(page), LIST_QUERY, { uid: true });
+
+    // Vorschautexte: je Lage des Textteils ein Abruf für alle betroffenen Nachrichten.
+    const previews = new Map<number, string>();
+    const groups = new Map<string, { node: MessageStructureObject; uid: number }[]>();
+    for (const m of fetched) {
+      const node = previewPart(m.bodyStructure);
+      if (!node) continue;
+      const key = node.part || '1';
+      groups.set(key, [...(groups.get(key) || []), { node, uid: m.uid }]);
+    }
+    for (const [key, entries] of groups) {
+      try {
+        const parts = await client.fetchAll(ranges(entries.map((e) => e.uid)), { uid: true, bodyParts: [{ key, start: 0, maxLength: 1200 }] }, { uid: true });
+        for (const p of parts) {
+          const data = p.bodyParts ? [...p.bodyParts.values()][0] : undefined;
+          const node = entries.find((e) => e.uid === p.uid)?.node;
+          if (data && node) previews.set(p.uid, decodePart(data, node));
         }
+      } catch {
+        // Die Vorschau ist Beiwerk; ohne sie bleibt die Liste benutzbar.
       }
+    }
+    const byUid = new Map(fetched.map((m) => [m.uid, summary(folderId, m, previews.get(m.uid) || '')]));
+    return page.map((uid) => byUid.get(uid)).filter((m): m is MessageSummary => !!m);
+  }
 
-      const items = fetched
-        .map((m) => summary(folderId, m, previews.get(m.uid) || ''))
-        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
-      return { items, total: uids.length };
+  async messages(folderId: string, options: ListOptions): Promise<ListResult> {
+    const query = parseSearch(options.search || '');
+    if (options.search && options.allFolders) return this.searchEverywhere(query, options);
+    return this.withBox(folderId, async (client) => {
+      const uids = await this.orderedUids(client, this.criteria(query, options), options.sort);
+      return { items: await this.load(client, folderId, uids.slice(options.position, options.position + options.limit)), total: uids.length };
     });
+  }
+
+  /**
+   * Sucht in allen Ordnern außer Papierkorb und Junk. IMAP kennt keine Suche
+   * über Ordnergrenzen; jeder Ordner wird deshalb einzeln gefragt und das
+   * Ergebnis zusammengeführt.
+   */
+  private async searchEverywhere(query: SearchQuery, options: ListOptions): Promise<ListResult> {
+    const folders = (await this.folders()).filter((f) => f.role !== 'trash' && f.role !== 'junk' && f.total > 0);
+    const wanted = options.position + options.limit;
+    const criteria = this.criteria(query, options);
+    const hits: MessageSummary[] = [];
+    let total = 0;
+    for (const folder of folders) {
+      try {
+        await this.withBox(folder.id, async (client) => {
+          const uids = await this.orderedUids(client, criteria, options.sort);
+          total += uids.length;
+          hits.push(...(await this.load(client, folder.id, uids.slice(0, wanted))));
+        });
+      } catch {
+        // Ein Ordner, der sich nicht öffnen lässt, soll die Suche in den übrigen nicht verhindern.
+      }
+    }
+    return { items: hits.sort(compareMessages(options.sort)).slice(options.position, wanted), total };
   }
 
   async message(id: string): Promise<MessageFull> {
@@ -338,6 +482,18 @@ export class ImapClient implements MailClient {
         const range = uids.join(',');
         if (flags.seen !== undefined) await (flags.seen ? client.messageFlagsAdd(range, ['\\Seen'], { uid: true }) : client.messageFlagsRemove(range, ['\\Seen'], { uid: true }));
         if (flags.flagged !== undefined) await (flags.flagged ? client.messageFlagsAdd(range, ['\\Flagged'], { uid: true }) : client.messageFlagsRemove(range, ['\\Flagged'], { uid: true }));
+      });
+    }
+  }
+
+  async setCategories(ids: string[], add: string[], remove: string[]): Promise<void> {
+    for (const [path, uids] of byFolder(ids)) {
+      await this.withBox(path, async (client) => {
+        // Nicht jeder Server speichert eigene Schlüsselwörter; dann lehnt er das Setzen ab.
+        if (add.length && !(await client.messageFlagsAdd(ranges(uids), add, { uid: true }).catch(() => false))) {
+          throw new Error(t('Dieser Mailserver speichert keine Kategorien.'));
+        }
+        if (remove.length) await client.messageFlagsRemove(ranges(uids), remove, { uid: true }).catch(() => false);
       });
     }
   }
@@ -391,9 +547,16 @@ export class ImapClient implements MailClient {
   /** Baut die fertige Nachricht. Für die Ablage bleibt die Bcc-Zeile erhalten, für den Versand nicht. */
   private async compose(draft: Draft, id: string, date: Date, keepBcc: boolean): Promise<Buffer> {
     const person = (a: Address) => ({ name: a.name || '', address: a.email });
-    const attachments = await Promise.all(
+    const attachments: { filename: string; contentType: string; content: Buffer; cid?: string; contentDisposition?: 'inline' }[] = await Promise.all(
       draft.attachments.map(async (a) => ({ filename: a.name, contentType: a.type, content: await this.download(a.blobId) })),
     );
+    // Im Text eingefügte Bilder stehen als data:-Adresse im HTML. Viele Programme zeigen solche Bilder nicht an;
+    // deshalb wird jedes zu einer Anlage, auf die der Text über ihre Kennung (cid:) verweist.
+    const html = draft.html.replace(/(<img\b[^>]*?\bsrc=")data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=\s]+)"/gi, (_whole, before: string, type: string, data: string) => {
+      const cid = `${randomUUID()}@freelook`;
+      attachments.push({ filename: `bild.${type.split('/')[1].replace('jpeg', 'jpg')}`, contentType: type, content: Buffer.from(data, 'base64'), cid, contentDisposition: 'inline' });
+      return `${before}cid:${cid}"`;
+    });
     const mail = new MailComposer({
       from: { name: this.displayName || '', address: this.email },
       to: draft.to.map(person),
@@ -401,13 +564,14 @@ export class ImapClient implements MailClient {
       bcc: draft.bcc.map(person),
       subject: draft.subject,
       text: draft.text,
-      html: draft.html,
+      html,
       attachments,
       messageId: id,
       date,
       inReplyTo: draft.inReplyTo?.[0] ? `<${draft.inReplyTo[0]}>` : undefined,
       references: draft.references?.map((r) => `<${r}>`),
       priority: draft.importance === 'high' ? 'high' : draft.importance === 'low' ? 'low' : undefined,
+      headers: draft.requestReceipt ? { 'Disposition-Notification-To': this.email } : undefined,
     }).compile();
     (mail as unknown as { keepBcc: boolean }).keepBcc = keepBcc;
     return mail.build();

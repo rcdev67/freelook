@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, safeStorage, shell } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -111,6 +111,11 @@ function passwordOf(account: StoredAccount): string {
   throw new Error(t('Für das Konto {email} ist kein Kennwort gespeichert. Bitte das Konto neu hinzufügen.', { email: account.email }));
 }
 
+/** Lässt sich der Server melden, wenn sich im Posteingang etwas ändert, erfährt es die Oberfläche sofort. */
+function watch(accountId: string, mailClient: MailClient): void {
+  mailClient.watch?.(() => win?.webContents.send('freelook:changed', accountId));
+}
+
 function client(accountId: string): MailClient {
   const existing = clients.get(accountId);
   if (existing) return existing;
@@ -118,6 +123,7 @@ function client(accountId: string): MailClient {
   if (!account) throw new Error(t('Dieses Konto gibt es nicht mehr.'));
   const created = createClient(account.settings, passwordOf(account), account.email, account.name);
   clients.set(accountId, created);
+  watch(accountId, created);
   return created;
 }
 
@@ -174,6 +180,7 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     if (!canEncrypt) sessionPasswords.set(id, input.password);
     writeJson('konten.json', [...loadAccounts(), account]);
     clients.set(id, probe);
+    watch(id, probe);
     return publicInfo(account);
   },
 
@@ -188,6 +195,7 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
   messages: async (accountId: string, folderId: string, options: ListOptions) => client(accountId).messages(folderId, options),
   message: async (accountId: string, id: string) => client(accountId).message(id),
   setFlags: async (accountId: string, ids: string[], flags: { seen?: boolean; flagged?: boolean }) => client(accountId).setFlags(ids, flags),
+  setCategories: async (accountId: string, ids: string[], add: string[], remove: string[]) => client(accountId).setCategories(ids, add, remove),
   move: async (accountId: string, ids: string[], folderId: string) => client(accountId).move(ids, folderId),
   remove: async (accountId: string, ids: string[], permanent: boolean) => client(accountId).remove(ids, permanent),
   markAllRead: async (accountId: string, folderId: string) => client(accountId).markAllRead(folderId),
@@ -213,6 +221,57 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     if (choice.canceled || !choice.filePath) return;
     const data = await client(accountId).download(attachment.blobId, safeName, attachment.type);
     fs.writeFileSync(choice.filePath, data);
+  },
+
+  /**
+   * Zeigt eine PDF-Anlage in einem eigenen Fenster. Die Datei wird dafür in
+   * den Ordner für Zwischenablagen geschrieben und beim Schließen gelöscht.
+   * Angezeigt wird sie vom eingebauten PDF-Betrachter; ausgeführt wird nichts.
+   */
+  async previewPdf(accountId: string, attachment: Attachment) {
+    const data = await client(accountId).download(attachment.blobId, attachment.name, attachment.type);
+    if (data.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error(t('Diese Anlage ist keine PDF-Datei und lässt sich nicht anzeigen.'));
+    const folder = path.join(app.getPath('temp'), 'FreeLook-Vorschau');
+    fs.mkdirSync(folder, { recursive: true });
+    const target = path.join(folder, `${randomUUID()}.pdf`);
+    fs.writeFileSync(target, data);
+    const viewer = new BrowserWindow({
+      width: 1000,
+      height: 800,
+      parent: win || undefined,
+      title: path.basename(attachment.name || 'PDF').replace(/[\x00-\x1f]/g, ''),
+      autoHideMenuBar: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true },
+    });
+    viewer.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    viewer.webContents.on('will-navigate', (event) => event.preventDefault());
+    viewer.on('closed', () => fs.rm(target, { force: true }, () => undefined));
+    await viewer.loadFile(target);
+  },
+
+  /**
+   * Druckt ein fertiges HTML-Dokument. Es wird in einem unsichtbaren Fenster
+   * ohne Skripte geladen; den Rest übernimmt der Druckdialog des Systems.
+   */
+  async printHtml(title: string, html: string) {
+    const page = new BrowserWindow({
+      show: false,
+      title: String(title).slice(0, 200),
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+    });
+    page.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // Über eine Datei statt über eine data:-Adresse: Nachrichten mit eingebetteten Bildern sind dafür zu groß.
+    const folder = path.join(app.getPath('temp'), 'FreeLook-Druck');
+    fs.mkdirSync(folder, { recursive: true });
+    const target = path.join(folder, `${randomUUID()}.html`);
+    fs.writeFileSync(target, html, 'utf8');
+    try {
+      await page.loadFile(target);
+      await new Promise<void>((resolve) => page.webContents.print({ printBackground: true }, () => resolve()));
+    } finally {
+      page.destroy();
+      fs.rm(target, { force: true }, () => undefined);
+    }
   },
 
   async saveAllAttachments(accountId: string, attachments: Attachment[]) {
@@ -307,6 +366,36 @@ function createWindow(): void {
       openExternal(event.url);
     }
   });
+
+  // Rechtsklick in einem Eingabefeld: Vorschläge der Rechtschreibprüfung und die üblichen Befehle.
+  // Die eigenen Kontextmenüs der Oberfläche (Nachrichten, Ordner) sind davon nicht berührt.
+  win.webContents.on('context-menu', (_event, params) => {
+    const items: MenuItemConstructorOptions[] = [];
+    if (params.misspelledWord) {
+      for (const suggestion of params.dictionarySuggestions.slice(0, 6)) {
+        items.push({ label: suggestion, click: () => win?.webContents.replaceMisspelling(suggestion) });
+      }
+      if (!params.dictionarySuggestions.length) items.push({ label: t('Keine Vorschläge'), enabled: false });
+      items.push({ label: t('Zum Wörterbuch hinzufügen'), click: () => win?.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) }, { type: 'separator' });
+    }
+    if (params.isEditable) {
+      items.push(
+        { label: t('Ausschneiden'), role: 'cut', enabled: params.editFlags.canCut },
+        { label: t('Kopieren'), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: t('Einfügen'), role: 'paste', enabled: params.editFlags.canPaste },
+        { label: t('Alles markieren'), role: 'selectAll' },
+      );
+    } else if (params.selectionText.trim()) {
+      items.push({ label: t('Kopieren'), role: 'copy' });
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win || undefined });
+  });
+  try {
+    // Geprüft wird in beiden Sprachen der Oberfläche; fehlt eine auf dem System, bleibt die andere.
+    win.webContents.session.setSpellCheckerLanguages(['de-DE', 'en-US']);
+  } catch {
+    /* Die Rechtschreibprüfung ist Beiwerk. */
+  }
 
   // F12 öffnet die Entwicklerwerkzeuge, auch im installierten Programm: In der Testphase hilft das bei der Fehlersuche.
   win.webContents.on('before-input-event', (_event, input) => {

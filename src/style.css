@@ -205,7 +205,8 @@ input, textarea, select { font: inherit; color: inherit; }
 .list-filters button { height: 28px; padding: 0 10px; border-radius: 4px; font-size: 14px; color: var(--text-soft); }
 .list-filters button:hover { background: var(--hover); }
 .list-filters button.is-current { color: var(--brand); font-weight: 600; box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
-.list-sort { display: flex; align-items: center; gap: 4px; color: var(--text-soft); font-size: 12px; }
+.list-sort { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border-radius: 4px; color: var(--text-soft); font-size: 12px; }
+.list-sort:hover { background: var(--hover); }
 .list-scroll { flex: 1; overflow-y: auto; outline: none; }
 .list-group { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font-weight: 600; color: var(--text-soft); background: var(--surface-alt); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
 .list-note { padding: 24px 16px; text-align: center; color: var(--text-faint); }
@@ -333,7 +334,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .compose-title { flex: none; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 6px 0 14px; background: var(--brand); color: #fff; }
 .compose-title span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .compose-title .icon-button:hover { background: rgba(255, 255, 255, 0.2); }
-.compose-toolbar { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 10px; background: var(--bg); border-bottom: 1px solid var(--line); overflow: hidden; }
+.compose-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 40px; padding: 4px 10px; background: var(--bg); border-bottom: 1px solid var(--line); overflow: hidden; }
 .tool { min-width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 4px; font-size: 14px; }
 .tool.is-wide { padding: 0 8px; font-size: 13px; white-space: nowrap; }
 .tool:hover { background: var(--hover-strong); }
@@ -502,3 +503,34 @@ input, textarea, select { font: inherit; color: inherit; }
 .update-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 8px 6px; padding: 6px 10px 6px 12px; border-radius: 6px; background: var(--brand-faint); border: 1px solid var(--brand-light); color: var(--text); }
 .update-bar > span { flex: 1; }
 .update-bar .icon { color: var(--brand); }
+
+/* ---- Sortierung, Suche, Unterhaltungen, Kategorien ---------------------- */
+
+.list-scope { flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--surface-alt); font-size: 12px; color: var(--text-soft); }
+.list-scope button { height: 22px; padding: 0 8px; border-radius: 11px; }
+.list-scope button:hover { background: var(--hover-strong); }
+.list-scope button.is-current { background: var(--brand-light); color: var(--text); font-weight: 600; }
+.message-row.is-child { padding-left: 34px; }
+.row-thread { flex: none; display: flex; align-items: center; gap: 2px; height: 18px; padding: 0 5px 0 2px; border-radius: 9px; background: var(--hover-strong); font-size: 11px; font-weight: 600; color: var(--text-soft); }
+.row-thread:hover { background: var(--line-strong); }
+.row-category { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.row-folder { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
+.menu-color { display: inline-block; width: 13px; height: 13px; border-radius: 3px; }
+.move-check { margin-left: auto; color: var(--brand); }
+.reading-subject-text { flex: 1; min-width: 0; }
+.reading-categories { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 10px; }
+.reading-categories span { padding: 1px 8px; border-radius: 3px; color: #fff; font-size: 12px; }
+
+/* Großansicht einer Nachricht: Sie füllt den Arbeitsbereich, die Liste tritt zurück. */
+.mail-area.is-zoomed .list-wrap, .mail-area.is-zoomed .splitter { display: none; }
+
+/* ---- Verfassen: Schrift, Farbe, Verweis --------------------------------- */
+
+.tool-select { height: 28px; max-width: 132px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--input); font-size: 12px; }
+.tool-select.is-narrow { max-width: 64px; }
+.tool-color { position: relative; flex-direction: column; gap: 0; font-weight: 700; line-height: 1; }
+.tool-color input { width: 16px; height: 5px; padding: 0; border: none; background: none; cursor: pointer; }
+.tool-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.tool-color input::-webkit-color-swatch { border: none; border-radius: 1px; }
+.compose-link { flex: 2; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--input); user-select: text; }
+.compose-editor a { color: var(--brand); }

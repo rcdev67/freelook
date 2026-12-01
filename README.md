@@ -18,7 +18,7 @@ Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.3.3)
+## Stand (Version 0.4.0)
 
 **Vorhanden:**
 
@@ -34,8 +34,19 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   Verschieben (auch per Ziehen auf einen Ordner), Gelesen/Ungelesen,
   Kennzeichnen, Suche, Ordner anlegen, umbenennen, löschen und leeren, mehrere
   Konten.
+- **Ordnen und finden:** Sortieren nach Datum, Absender, Betreff oder Größe;
+  Unterhaltungsansicht (Ansicht → Als Unterhaltungen); Farbkategorien, die auf
+  dem Server liegen und mit denen von Thunderbird übereinstimmen; Suche im
+  Ordner oder in allen Ordnern, mit Filtern wie `von:`, `an:`, `betreff:`,
+  `ist:ungelesen`.
+- **Neue Post sofort:** Über IMAP meldet der Server Änderungen von sich aus
+  (IDLE); die Abfrage im Minutentakt bleibt als Rückfall.
+- **Lesen:** Doppelklick öffnet eine Nachricht groß, Strg+P druckt sie mit
+  Kopfzeilen, PDF-Anlagen zeigt ein eigenes Fenster.
+- **Schreiben:** Schriftart, Größe, Farbe, Verweise und Bilder im Text,
+  Lesebestätigung anfordern, Rechtschreibvorschläge per Rechtsklick.
 - **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
-  oder alle auf einmal speichern, Vorschau für Bilder und Textdateien,
+  oder alle auf einmal speichern, Vorschau für Bilder, Textdateien und PDF,
   Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
   dabei ist, Obergrenze für die Größe.
 - **Optionen** (im Menüband unter Start und unter Datei): Sprache, helles oder dunkles Design, Zeilenabstand,
@@ -71,12 +82,13 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
-1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server), Push statt
-   Abfrage im Minutentakt
+1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
 2. Kalender und Kontakte mit dem Server abgleichen (JMAP, sonst CalDAV/CardDAV)
 3. Anmeldung über OAuth (Microsoft, Google)
-4. Unterhaltungsansicht, Kategorien, Regeln, Abwesenheitsnotiz, Drucken
-5. Besprechungsanfragen, Offline-Speicher, eigenes Fenster je Nachricht
+4. Regeln und Abwesenheitsnotiz, verzögertes Senden, Verschlüsselung (S/MIME,
+   OpenPGP), Tabellen im Text, Vorschau für Office-Dateien
+5. Besprechungsanfragen, Offline-Speicher, mehrere Entwürfe und Nachrichten
+   in eigenen Fenstern
 6. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
 7. Weitere Sprachen
 
@@ -175,6 +187,9 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `src/backend/demo.ts` | Beispieldaten im Arbeitsspeicher |
 | `src/components/` | Menüband, Ordnerbereich, Nachrichtenliste, Lesebereich, Verfassen, Kalender, Personen, Aufgaben |
 | `src/App.tsx` | Zustand, Aktionen, Tastatur, Zusammenbau |
+| `src/search.ts` | Zerlegt die Suche in Text und Filter; Vergleich für sortierte Listen |
+| `src/categories.ts` | Die Farbkategorien und ihre Schlüsselwörter auf dem Server |
+| `src/threads.ts` | Fasst Nachrichten zu Unterhaltungen zusammen |
 | `src/settings.ts` | Einstellungen des Nutzers und ihre Vorgaben |
 | `src/style.css` | Das gesamte Aussehen, hell und dunkel |
 | `src/i18n/` | Sprachen: `en.ts` ist die englische Tabelle, `index.ts` wählt die Sprache |

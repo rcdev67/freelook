@@ -17,7 +17,7 @@ source code; direction, decisions and responsibility lie with people.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.3.3)
+## Status (version 0.4.0)
 
 **Available:**
 
@@ -32,8 +32,18 @@ Outlook is a trademark of Microsoft Corporation.
   forward, drafts, delete, archive, junk, move (also by dragging onto a
   folder), read/unread, flag, search, create, rename, delete and empty
   folders, several accounts.
+- **Arrange and find:** sort by date, sender, subject or size; conversation
+  view (View → Show as Conversations); colour categories that are stored on
+  the server and match Thunderbird’s; search in the folder or in all folders,
+  with filters such as `from:`, `to:`, `subject:`, `is:unread`.
+- **New mail at once:** over IMAP the server reports changes by itself (IDLE);
+  polling every minute remains as a fallback.
+- **Reading:** a double-click opens a message large, Ctrl+P prints it with its
+  header lines, PDF attachments are shown in a window of their own.
+- **Writing:** font, size, colour, links and pictures in the text, request a
+  read receipt, spelling suggestions with a right-click.
 - **Attachments:** attach (also by dragging or from the clipboard), save one
-  by one or all at once, preview for pictures and text files, a reminder
+  by one or all at once, preview for pictures, text files and PDF, a reminder
   before sending when the text mentions an attachment and none is attached, a
   size limit.
 - **Options** (in the ribbon under Home and under File): language, light or dark theme, spacing, preview line,
@@ -68,13 +78,14 @@ Outlook is a trademark of Microsoft Corporation.
 
 **Still missing** (planned in this order):
 
-1. Testing against real mailboxes (IMAP providers, JMAP servers), push
-   instead of polling every minute
+1. Testing against real mailboxes (IMAP providers, JMAP servers)
 2. Syncing calendar and contacts with the server (JMAP, otherwise
    CalDAV/CardDAV)
 3. Sign-in over OAuth (Microsoft, Google)
-4. Conversation view, categories, rules, out-of-office reply, printing
-5. Meeting requests, offline storage, a separate window per message
+4. Rules and out-of-office reply, delayed sending, encryption (S/MIME,
+   OpenPGP), tables in the text, preview for Office files
+5. Meeting requests, offline storage, several drafts and messages in windows
+   of their own
 6. A package for macOS, real Linux packages (AppImage, .deb), a signed
    installer
 7. Further languages
@@ -172,6 +183,9 @@ npm did not run Electron’s install script. In that case run
 | `src/backend/demo.ts` | Sample data in memory |
 | `src/components/` | Ribbon, folder pane, message list, reading pane, compose, calendar, people, tasks |
 | `src/App.tsx` | State, actions, keyboard, assembly |
+| `src/search.ts` | Splits a search into text and filters; comparison for sorted lists |
+| `src/categories.ts` | The colour categories and their keywords on the server |
+| `src/threads.ts` | Groups messages into conversations |
 | `src/settings.ts` | The user’s settings and their defaults |
 | `src/style.css` | The entire look, light and dark |
 | `src/i18n/` | Languages: `en.ts` is the English table, `index.ts` picks the language |

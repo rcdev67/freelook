@@ -1,7 +1,9 @@
 import { t } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { backend, enableDemo, inApp } from './backend';
-import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, Task, UpdateInfo } from './backend/types';
+import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, SortOrder, Task, UpdateInfo } from './backend/types';
+import { MAIL_CATEGORIES } from './categories';
+import { buildRows } from './threads';
 import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
 import { Compose, type ComposeInit } from './components/Compose';
 import { AccountDialog } from './components/Account';
@@ -28,6 +30,7 @@ type DialogState =
   | { kind: 'prompt'; title: string; label: string; initial?: string; confirm: string; onSubmit: (value: string) => void }
   | { kind: 'confirm'; title: string; text: string; confirm: string; onConfirm: () => void }
   | { kind: 'move' }
+  | { kind: 'categories' }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
@@ -45,6 +48,7 @@ const SHORTCUTS: [string, string][] = [
   [t('Strg+R'), t('Antworten')],
   [t('Strg+Umschalt+R'), t('Allen antworten')],
   [t('Strg+F'), t('Weiterleiten')],
+  [t('Strg+P'), t('Drucken')],
   [t('Entf'), t('Löschen')],
   [t('Rücktaste'), t('Archivieren')],
   [t('Strg+Q / Strg+U'), t('Als gelesen / ungelesen markieren')],
@@ -113,6 +117,14 @@ export function App() {
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useStored<ReadingPosition>('readingPane', 'right');
+  const [sort, setSortOrder] = useStored<SortOrder>('sort', { by: 'date', ascending: false });
+  /** Sucht die laufende Suche in allen Ordnern statt nur im gewählten? */
+  const [everywhere, setEverywhere] = useState(false);
+  /** Aufgeklappte Unterhaltungen. */
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  /** Die gewählte Nachricht füllt den ganzen Arbeitsbereich (Doppelklick). */
+  const [zoomed, setZoomed] = useState(false);
+  const printRef = useRef<(() => void) | null>(null);
   const [showFolders, setShowFolders] = useStored('folderPane', true);
   const [storedSettings, setSettings, settingsLoaded] = useStored<Settings>('settings', DEFAULT_SETTINGS);
   const [version, setVersion] = useState('');
@@ -277,6 +289,8 @@ export function App() {
     setMessage(null);
     setSearch('');
     setSearchInput('');
+    setExpanded(new Set());
+    setZoomed(false);
   };
 
   // ---- Nachrichtenliste ---------------------------------------------------
@@ -286,7 +300,7 @@ export function App() {
     const mine = ++request.current;
     setLoading(true);
     backend
-      .messages(current.accountId, current.folderId, { position: 0, limit, search: search || undefined, unreadOnly: filter === 'unread', allFolders: !!search })
+      .messages(current.accountId, current.folderId, { position: 0, limit, search: search || undefined, unreadOnly: filter === 'unread', allFolders: !!search && everywhere, sort })
       .then((result) => {
         if (mine !== request.current) return;
         setItems(result.items);
@@ -295,7 +309,7 @@ export function App() {
       })
       .catch((e) => mine === request.current && fail(e))
       .finally(() => mine === request.current && setLoading(false));
-  }, [current, filter, search, limit, reload, fail]);
+  }, [current, filter, search, limit, reload, fail, sort, everywhere]);
 
   // ---- Lesebereich --------------------------------------------------------
   const singleId = selected.length === 1 ? selected[0] : null;
@@ -323,9 +337,40 @@ export function App() {
     return () => { alive = false; };
   }, [singleId, accountId, refreshFolders, fail]);
 
+  // Unterhaltungen gibt es nur in der gewohnten Reihenfolge nach Datum und nicht in Suchergebnissen.
+  const rows = useMemo(
+    () => buildRows(items, settings.conversations && sort.by === 'date' && !search, expanded),
+    [items, settings.conversations, sort.by, search, expanded],
+  );
+  /** Die Nachrichten in der Reihenfolge, in der sie auf dem Bildschirm stehen. */
+  const visible = rows.map((row) => row.item);
+
+  useEffect(() => {
+    if (selected.length !== 1) setZoomed(false);
+  }, [selected.length]);
+
+  // Meldet der Server von sich aus eine Änderung, wird sofort nachgesehen statt erst beim nächsten Takt.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    window.freelook?.onChanged((id) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        refreshFolders(id).catch(() => undefined);
+        setReload((n) => n + 1);
+      }, 800);
+    });
+  }, [refreshFolders]);
+
+  const setSort = (next: SortOrder) => {
+    setSortOrder(next);
+    setLimit(50);
+    setItems([]);
+    setSelected([]);
+  };
+
   const selectMessage = (id: string, mods: { ctrl: boolean; shift: boolean }) => {
     if (mods.shift && anchor.current) {
-      const ids = items.map((i) => i.id);
+      const ids = visible.map((i) => i.id);
       const [a, b] = [ids.indexOf(anchor.current), ids.indexOf(id)].sort((x, y) => x - y);
       if (a >= 0) return setSelected(ids.slice(a, b + 1));
     }
@@ -335,9 +380,9 @@ export function App() {
   };
 
   const moveCursor = (direction: number) => {
-    if (!items.length) return;
-    const index = items.findIndex((i) => i.id === selected[selected.length - 1]);
-    const next = items[Math.max(0, Math.min(items.length - 1, index < 0 ? 0 : index + direction))];
+    if (!visible.length) return;
+    const index = visible.findIndex((i) => i.id === selected[selected.length - 1]);
+    const next = visible[Math.max(0, Math.min(visible.length - 1, index < 0 ? 0 : index + direction))];
     anchor.current = next.id;
     setSelected([next.id]);
   };
@@ -406,6 +451,20 @@ export function App() {
     run(backend.setFlags(accountId, ids, { seen }));
   };
 
+  /** Setzt eine Kategorie; tragen alle gewählten Nachrichten sie schon, wird sie entfernt. */
+  const toggleCategory = (ids: string[], category: string) => {
+    if (!accountId || !ids.length) return;
+    const chosen = items.filter((i) => ids.includes(i.id));
+    const remove = chosen.length > 0 && chosen.every((i) => i.categories.includes(category));
+    const apply = <T extends MessageSummary>(m: T): T =>
+      ids.includes(m.id)
+        ? { ...m, categories: remove ? m.categories.filter((c) => c !== category) : [...new Set([...m.categories, category])].sort() }
+        : m;
+    setItems((list) => list.map(apply));
+    setMessage((m) => (m ? apply(m) : m));
+    run(backend.setCategories(accountId, ids, remove ? [] : [category], remove ? [category] : []));
+  };
+
   const setFlagged = (ids: string[], flagged: boolean) => {
     if (!accountId || !ids.length) return;
     setItems((list) => list.map((i) => (ids.includes(i.id) ? { ...i, flagged } : i)));
@@ -460,9 +519,13 @@ export function App() {
     });
   };
 
+  /** Doppelklick oder Eingabetaste: ein Entwurf geht ins Verfassen-Fenster, jede andere Nachricht füllt den Arbeitsbereich. */
   const openItem = (item: MessageSummary) => {
-    if (!item.draft || !accountId) return;
-    backend.message(accountId, item.id).then(editDraft).catch(fail);
+    if (!accountId) return;
+    if (item.draft) return void backend.message(accountId, item.id).then(editDraft).catch(fail);
+    anchor.current = item.id;
+    setSelected([item.id]);
+    setZoomed(true);
   };
 
   const sendDraft = async (draft: Draft) => {
@@ -567,6 +630,8 @@ export function App() {
         { label: item.seen ? t('Als ungelesen markieren') : t('Als gelesen markieren'), icon: item.seen ? 'mail' : 'mailOpen', onClick: () => setSeen(ids, !item.seen) },
         { label: item.flagged ? t('Kennzeichnung löschen') : t('Zur Nachverfolgung'), icon: 'flag', onClick: () => setFlagged(ids, !item.flagged) },
         { label: '', separator: true },
+        ...MAIL_CATEGORIES.map((c) => ({ label: t(c.name), color: c.color, onClick: () => toggleCategory(ids, c.id) })),
+        { label: '', separator: true },
         { label: t('Verschieben …'), icon: 'move', onClick: () => setDialog({ kind: 'move' }) },
         { label: t('Archivieren'), icon: 'archive', disabled: !byRole('archive') || folder?.role === 'archive', onClick: () => moveToRole('archive') },
         { label: t('Junk-E-Mail'), icon: 'junk', disabled: !byRole('junk') || folder?.role === 'junk', onClick: () => moveToRole('junk') },
@@ -641,6 +706,8 @@ export function App() {
     if (ctrl && e.shiftKey && key === 'r') return stop(), respond('replyAll');
     if (ctrl && key === 'r') return stop(), respond('reply');
     if (ctrl && key === 'f') return stop(), respond('forward');
+    if (ctrl && key === 'p') return stop(), printRef.current?.();
+    if (e.key === 'Escape' && zoomed) return stop(), setZoomed(false);
     if (ctrl && e.shiftKey && key === 'v') return stop(), hasSelection ? setDialog({ kind: 'move' }) : undefined;
     if (ctrl && key === 'q') return stop(), setSeen(selected, true);
     if (ctrl && key === 'u') return stop(), setSeen(selected, false);
@@ -741,6 +808,14 @@ export function App() {
       return [
         { label: t('Layout'), buttons: [{ id: 'folders', label: t('Ordner-\nbereich'), icon: 'folder', large: true, active: showFolders, onClick: () => setShowFolders(!showFolders) }] },
         { label: t('Lesebereich'), buttons: [pane('right', t('Rechts')), pane('bottom', t('Unten')), pane('off', t('Aus'))] },
+        {
+          label: t('Anordnung'),
+          buttons: [{
+            id: 'threads', label: t('Als Unter-\nhaltungen'), icon: 'list', large: true, active: settings.conversations,
+            title: t('Nachrichten eines Verlaufs zusammenfassen. Gilt bei Reihenfolge nach Datum.'),
+            onClick: () => setSettings({ ...settings, conversations: !settings.conversations }),
+          }],
+        },
       ];
     }
 
@@ -769,6 +844,7 @@ export function App() {
       {
         label: t('Kategorien'),
         buttons: [
+          { id: 'categorize', label: t('Kategorisieren'), icon: 'tag', tone: 'orange', onClick: canAct && (() => setDialog({ kind: 'categories' })) },
           { id: 'unread', label: t('Ungelesen/Gelesen'), icon: 'mail', onClick: canAct && (() => setSeen(selected, !selectedItems.every((i) => i.seen))) },
           { id: 'flag', label: t('Zur Nachverfolgung'), icon: 'flag', tone: 'red', onClick: canAct && (() => setFlagged(selected, !selectedItems.every((i) => i.flagged))) },
           { id: 'allread', label: t('Alle als gelesen'), icon: 'mailOpen', onClick: accountId && folder?.unread ? () => markAllRead(accountId, folder) : undefined },
@@ -841,6 +917,7 @@ export function App() {
           <input
             ref={searchBox}
             placeholder={t('Suchen')}
+            title={t('Suchen in Absender, Betreff und Text. Filter: von:, an:, betreff:, ist:ungelesen, ist:gekennzeichnet')}
             value={searchInput}
             onChange={(e) => {
               setSearchInput(e.target.value);
@@ -927,18 +1004,36 @@ export function App() {
         )}
 
         {module === 'mail' && (
-          <div className={`mail-area reading-${reading}`}>
+          <div className={`mail-area reading-${reading}${zoomed ? ' is-zoomed' : ''}`}>
             <div className="list-wrap" style={reading === 'right' ? { width: listWidth } : reading === 'bottom' ? { height: listHeight } : undefined}>
               <MessageList
-                items={items}
+                rows={rows}
+                loaded={items.length}
                 total={total}
                 loading={loading && items.length === 0}
                 folder={folder}
                 search={search}
+                everywhere={everywhere}
                 filter={filter}
                 preview={settings.preview}
+                sort={sort}
                 selected={selected}
+                folderLabel={(item) => {
+                  if (!search || !everywhere) return undefined;
+                  const found = accountFolders.find((f) => f.id === item.folderIds[0]);
+                  return found ? folderName(found) : undefined;
+                }}
                 onFilter={(f) => { setFilter(f); setLimit(50); }}
+                onSort={setSort}
+                onEverywhere={(all) => { setEverywhere(all); setLimit(50); setItems([]); setSelected([]); }}
+                onToggleThread={(thread) =>
+                  setExpanded((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(thread)) next.delete(thread);
+                    else next.add(thread);
+                    return next;
+                  })
+                }
                 onSelect={selectMessage}
                 onOpen={openItem}
                 onFlag={(item) => setFlagged([item.id], !item.flagged)}
@@ -947,7 +1042,7 @@ export function App() {
                 onLoadMore={() => setLimit((l) => l + 50)}
               />
             </div>
-            {reading !== 'off' && (
+            {(reading !== 'off' || zoomed) && (
               <>
                 <div className={`splitter${reading === 'bottom' ? ' is-horizontal' : ''}`} onPointerDown={(e) => (reading === 'right' ? dragList(e) : dragListHeight(e, 'y'))} />
                 <ReadingPane
@@ -956,6 +1051,9 @@ export function App() {
                   loading={messageLoading}
                   selectedCount={selected.length}
                   autoImages={settings.autoImages}
+                  zoomed={zoomed}
+                  onClose={() => setZoomed(false)}
+                  printRef={printRef}
                   onStatus={setStatus}
                   onReply={() => respond('reply')}
                   onReplyAll={() => respond('replyAll')}
@@ -1080,6 +1178,22 @@ export function App() {
                 <Icon name="folder" size={15} /> {folderName(f)}
               </button>
             ))}
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === 'categories' && (
+        <Modal title={t('Kategorisieren')} onClose={() => setDialog(null)} footer={<button className="button is-primary" onClick={() => setDialog(null)}>{t('Schließen')}</button>}>
+          <p className="modal-text">{t('Kategorien liegen auf dem Mailserver und erscheinen auch in anderen Programmen, die sie kennen.')}</p>
+          <div className="move-list">
+            {MAIL_CATEGORIES.map((c) => {
+              const set = selectedItems.length > 0 && selectedItems.every((i) => i.categories.includes(c.id));
+              return (
+                <button key={c.id} style={{ paddingLeft: 10 }} onClick={() => toggleCategory(selected, c.id)}>
+                  <span className="menu-color" style={{ background: c.color }} /> {t(c.name)}
+                  {set && <Icon name="check" size={14} className="move-check" />}
+                </button>
+              );
+            })}
           </div>
         </Modal>
       )}

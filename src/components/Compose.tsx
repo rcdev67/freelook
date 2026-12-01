@@ -106,6 +106,12 @@ export function Compose(props: {
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState<'close' | 'subject' | 'attachment' | null>(null);
   const [maximized, setMaximized] = useState(false);
+  const [receipt, setReceipt] = useState(false);
+  /** Adresse für einen Verweis; null heißt, die Eingabe ist geschlossen. */
+  const [link, setLink] = useState<string | null>(null);
+  const imagePicker = useRef<HTMLInputElement>(null);
+  /** Die Stelle im Text, an der die Schreibmarke stand, bevor eine Eingabe außerhalb den Fokus bekam. */
+  const savedRange = useRef<Range | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
 
@@ -129,6 +135,7 @@ export function Compose(props: {
     html: `<html><body style="font-family:'Segoe UI',Calibri,sans-serif;font-size:11pt">${editor.current?.innerHTML || ''}</body></html>`,
     text: editor.current?.innerText || '',
     importance,
+    requestReceipt: receipt,
     attachments,
     inReplyTo: init.inReplyTo,
     references: init.references,
@@ -211,10 +218,51 @@ export function Compose(props: {
     if (filePicker.current) filePicker.current.value = '';
   };
 
-  const format = (command: string) => {
+  const format = (command: string, value?: string) => {
     editor.current?.focus();
-    document.execCommand(command);
+    document.execCommand(command, false, value);
     setDirty(true);
+  };
+
+  const rememberRange = () => {
+    const selection = window.getSelection();
+    savedRange.current = selection && selection.rangeCount && editor.current?.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+  };
+
+  const restoreRange = () => {
+    editor.current?.focus();
+    const selection = window.getSelection();
+    if (selection && savedRange.current) {
+      selection.removeAllRanges();
+      selection.addRange(savedRange.current);
+    }
+  };
+
+  const insertLink = () => {
+    const address = (link || '').trim();
+    setLink(null);
+    if (!address) return;
+    // Ohne Angabe eines Protokolls ist eine Webadresse gemeint.
+    const url = /^(https?:|mailto:)/i.test(address) ? address : `https://${address}`;
+    restoreRange();
+    if (window.getSelection()?.isCollapsed) document.execCommand('insertHTML', false, `<a href="${url.replace(/"/g, '%22')}">${url.replace(/[<>&]/g, '')}</a>`);
+    else document.execCommand('createLink', false, url);
+    setDirty(true);
+  };
+
+  /** Fügt ein Bild in den Text ein. Beim Senden wird daraus eine Anlage, auf die der Text verweist. */
+  const insertImage = (files: FileList | null) => {
+    const file = files?.[0];
+    if (imagePicker.current) imagePicker.current.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return setError(t('Das Bild ist größer als 5 MB. Fügen Sie es bitte als Anlage an.'));
+    const reader = new FileReader();
+    reader.onload = () => {
+      restoreRange();
+      document.execCommand('insertImage', false, String(reader.result));
+      setDirty(true);
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -250,6 +298,29 @@ export function Compose(props: {
               {f.icon ? <Icon name={f.icon} size={15} /> : f.text}
             </button>
           ))}
+          <select className="tool-select" title={t('Schriftart')} defaultValue="" onChange={(e) => { if (e.target.value) format('fontName', e.target.value); e.target.value = ''; }}>
+            <option value="" disabled>{t('Schriftart')}</option>
+            {['Segoe UI', 'Arial', 'Calibri', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New'].map((font) => (
+              <option key={font} value={font} style={{ fontFamily: font }}>{font}</option>
+            ))}
+          </select>
+          <select className="tool-select is-narrow" title={t('Schriftgröße')} defaultValue="" onChange={(e) => { if (e.target.value) format('fontSize', e.target.value); e.target.value = ''; }}>
+            <option value="" disabled>{t('Größe')}</option>
+            {[['1', '8'], ['2', '10'], ['3', '12'], ['4', '14'], ['5', '18'], ['6', '24'], ['7', '36']].map(([value, points]) => (
+              <option key={value} value={value}>{points}</option>
+            ))}
+          </select>
+          <label className="tool tool-color" title={t('Schriftfarbe')} onMouseDown={rememberRange}>
+            A
+            <input type="color" defaultValue="#c50f1f" onChange={(e) => { restoreRange(); format('foreColor', e.target.value); }} />
+          </label>
+          <button className="tool" title={t('Verweis einfügen')} onMouseDown={(e) => { e.preventDefault(); rememberRange(); }} onClick={() => setLink('')}>
+            <Icon name="link" size={15} />
+          </button>
+          <button className="tool" title={t('Bild einfügen')} onMouseDown={(e) => { e.preventDefault(); rememberRange(); }} onClick={() => imagePicker.current?.click()}>
+            <Icon name="image" size={15} />
+          </button>
+          <input ref={imagePicker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => insertImage(e.target.files)} />
           <span className="tool-separator" />
           <button className="tool is-wide" onClick={() => filePicker.current?.click()} title={t('Datei anfügen')}>
             <Icon name="attach" size={15} /> {t('Datei anfügen')}
@@ -259,6 +330,13 @@ export function Compose(props: {
           </button>
           <button className={`tool is-wide${importance === 'low' ? ' is-active' : ''}`} onClick={() => change(setImportance)(importance === 'low' ? 'normal' : 'low')} title={t('Wichtigkeit: niedrig')}>
             <Icon name="down" size={15} className="tone-blue" /> {t('Wichtigkeit: niedrig')}
+          </button>
+          <button
+            className={`tool is-wide${receipt ? ' is-active' : ''}`}
+            title={t('Den Empfänger um eine Bestätigung bitten, dass er die Nachricht gelesen hat. Er kann sie verweigern.')}
+            onClick={() => change(setReceipt)(!receipt)}
+          >
+            <Icon name="check" size={15} /> {t('Lesebestätigung')}
           </button>
           <button
             className="tool is-wide"
@@ -312,6 +390,24 @@ export function Compose(props: {
           </div>
         </div>
 
+        {link !== null && (
+          <div className="compose-notice is-question">
+            <span>{t('Adresse des Verweises:')}</span>
+            <input
+              className="compose-link"
+              autoFocus
+              value={link}
+              placeholder="https://"
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') insertLink();
+                if (e.key === 'Escape') { e.stopPropagation(); setLink(null); }
+              }}
+            />
+            <button className="button is-primary" onClick={insertLink}>{t('Einfügen')}</button>
+            <button className="button" onClick={() => setLink(null)}>{t('Abbrechen')}</button>
+          </div>
+        )}
         {(error || busy) && <div className={`compose-notice${error ? ' is-error' : ''}`}>{error || busy}</div>}
         {asking && (
           <div className="compose-notice is-question">

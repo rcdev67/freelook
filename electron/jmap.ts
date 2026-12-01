@@ -6,6 +6,8 @@ import type {
   MessageFull, MessageSummary,
 } from '../src/backend/types';
 
+import { categoriesOf } from '../src/categories';
+import { parseSearch } from '../src/search';
 import type { MailClient } from './client';
 import { t } from './i18n';
 
@@ -55,6 +57,7 @@ function summary(e: any): MessageSummary {
     hasAttachment: !!e.hasAttachment,
     size: e.size || 0,
     importance: imp === 'high' ? 'high' : imp === 'low' ? 'low' : 'normal',
+    categories: categoriesOf(Object.keys(kw)),
   };
 }
 
@@ -165,15 +168,23 @@ export class JmapClient implements MailClient {
   }
 
   async messages(folderId: string, options: ListOptions): Promise<ListResult> {
-    const filter: Record<string, unknown> = {};
-    if (!(options.search && options.allFolders)) filter.inMailbox = folderId;
-    if (options.search) filter.text = options.search;
-    if (options.unreadOnly) filter.notKeyword = '$seen';
+    const parsed = parseSearch(options.search || '');
+    // Jede Bedingung für sich; mehrere werden mit UND verknüpft, weil ein Filter je Art nur eine fasst.
+    const conditions: Record<string, unknown>[] = [];
+    if (!(options.search && options.allFolders)) conditions.push({ inMailbox: folderId });
+    if (parsed.text) conditions.push({ text: parsed.text });
+    if (parsed.from) conditions.push({ from: parsed.from });
+    if (parsed.to) conditions.push({ to: parsed.to });
+    if (parsed.subject) conditions.push({ subject: parsed.subject });
+    if (options.unreadOnly || parsed.unread) conditions.push({ notKeyword: '$seen' });
+    if (parsed.flagged) conditions.push({ hasKeyword: '$flagged' });
+    const filter = conditions.length === 1 ? conditions[0] : conditions.length ? { operator: 'AND', conditions } : undefined;
+    const property = { date: 'receivedAt', from: 'from', subject: 'subject', size: 'size' }[options.sort?.by || 'date'];
     const responses = await this.call([
       ['Email/query', {
         accountId: this.accountId,
         filter,
-        sort: [{ property: 'receivedAt', isAscending: false }],
+        sort: [{ property, isAscending: !!options.sort?.ascending }],
         position: options.position,
         limit: options.limit,
         calculateTotal: true,
@@ -240,6 +251,13 @@ export class JmapClient implements MailClient {
     await this.update(Object.fromEntries(ids.map((id) => [id, patch])));
   }
 
+  async setCategories(ids: string[], add: string[], remove: string[]): Promise<void> {
+    const patch: Record<string, unknown> = {};
+    for (const keyword of add) patch[`keywords/${keyword}`] = true;
+    for (const keyword of remove) patch[`keywords/${keyword}`] = null;
+    await this.update(Object.fromEntries(ids.map((id) => [id, patch])));
+  }
+
   async move(ids: string[], folderId: string): Promise<void> {
     await this.update(Object.fromEntries(ids.map((id) => [id, { mailboxIds: { [folderId]: true } }])));
   }
@@ -289,6 +307,7 @@ export class JmapClient implements MailClient {
       bodyValues: { t: { value: draft.text }, h: { value: draft.html } },
       attachments: draft.attachments.map((a) => ({ blobId: a.blobId, type: a.type, name: a.name, disposition: 'attachment' })),
     };
+    if (draft.requestReceipt) email['header:Disposition-Notification-To:asText'] = this.email;
     if (draft.inReplyTo?.length) email.inReplyTo = draft.inReplyTo;
     if (draft.references?.length) email.references = draft.references;
     if (draft.importance && draft.importance !== 'normal') {

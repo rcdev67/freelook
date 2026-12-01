@@ -10,6 +10,7 @@ export interface MailClient {
   messages(folderId: string, options: ListOptions): Promise<ListResult>;
   message(id: string): Promise<MessageFull>;
   setFlags(ids: string[], flags: { seen?: boolean; flagged?: boolean }): Promise<void>;
+  setCategories(ids: string[], add: string[], remove: string[]): Promise<void>;
   move(ids: string[], folderId: string): Promise<void>;
   remove(ids: string[], permanent: boolean): Promise<void>;
   markAllRead(folderId: string): Promise<void>;
@@ -21,6 +22,8 @@ export interface MailClient {
   deleteFolder(folderId: string): Promise<void>;
   download(blobId: string, name: string, type: string): Promise<Buffer>;
   upload(name: string, type: string, data: ArrayBuffer): Promise<Attachment>;
+  /** Meldet Änderungen im Posteingang, sobald der Server sie mitteilt. Fehlt die Möglichkeit, bleibt es bei der Abfrage in Abständen. */
+  watch?(onChange: () => void): void;
   /** Beendet die Verbindung, etwa wenn das Konto entfernt wird. */
   close(): void;
 }

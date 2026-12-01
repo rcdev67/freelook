@@ -30,6 +30,8 @@ export function Modal(props: { title: string; width?: number; onClose: () => voi
 export interface MenuItem {
   label: string;
   icon?: IconName;
+  /** Ein Farbfeld statt eines Symbols, etwa für Kategorien. */
+  color?: string;
   disabled?: boolean;
   separator?: boolean;
   onClick?: () => void;
@@ -76,7 +78,9 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
               item.onClick?.();
             }}
           >
-            <span className="menu-icon">{item.icon && <Icon name={item.icon} size={15} />}</span>
+            <span className="menu-icon">
+              {item.color ? <span className="menu-color" style={{ background: item.color }} /> : item.icon && <Icon name={item.icon} size={15} />}
+            </span>
             {item.label}
           </button>
         ),

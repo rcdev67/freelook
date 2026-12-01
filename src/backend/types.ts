@@ -89,6 +89,8 @@ export interface MessageSummary {
   hasAttachment: boolean;
   size: number;
   importance: 'high' | 'low' | 'normal';
+  /** Farbkategorien, als Schlüsselwörter des Servers ($label1 bis $label5). */
+  categories: string[];
 }
 
 export interface Attachment {
@@ -122,6 +124,8 @@ export interface Draft {
   inReplyTo?: string[];
   references?: string[];
   attachments: Attachment[];
+  /** Den Empfänger um eine Lesebestätigung bitten. */
+  requestReceipt?: boolean;
   /** Ein vorhandener Entwurf, den diese Nachricht ersetzt. */
   draftId?: string;
   /** Die Nachricht, auf die geantwortet bzw. die weitergeleitet wurde. */
@@ -129,11 +133,18 @@ export interface Draft {
   forwardedId?: string;
 }
 
+export interface SortOrder {
+  by: 'date' | 'from' | 'subject' | 'size';
+  ascending: boolean;
+}
+
 export interface ListOptions {
   position: number;
   limit: number;
   search?: string;
   unreadOnly?: boolean;
+  /** Reihenfolge der Liste; ohne Angabe die neuesten zuerst. */
+  sort?: SortOrder;
   /** Suche über alle Ordner statt nur im gewählten. */
   allFolders?: boolean;
 }
@@ -166,6 +177,8 @@ export interface Backend {
   messages(accountId: string, folderId: string, options: ListOptions): Promise<ListResult>;
   message(accountId: string, id: string): Promise<MessageFull>;
   setFlags(accountId: string, ids: string[], flags: { seen?: boolean; flagged?: boolean }): Promise<void>;
+  /** Setzt und entfernt Farbkategorien. */
+  setCategories(accountId: string, ids: string[], add: string[], remove: string[]): Promise<void>;
   move(accountId: string, ids: string[], folderId: string): Promise<void>;
   /** Verschiebt in den Papierkorb; mit permanent wird endgültig gelöscht. */
   remove(accountId: string, ids: string[], permanent: boolean): Promise<void>;
@@ -178,6 +191,10 @@ export interface Backend {
   deleteFolder(accountId: string, folderId: string): Promise<void>;
   /** Liefert einen Anhang als data:-URL, etwa für eingebettete Bilder. */
   blobDataUrl(accountId: string, blobId: string, type: string): Promise<string>;
+  /** Zeigt eine PDF-Anlage in einem eigenen Fenster. */
+  previewPdf(accountId: string, attachment: Attachment): Promise<void>;
+  /** Druckt ein fertiges HTML-Dokument über den Druckdialog des Systems. */
+  printHtml(title: string, html: string): Promise<void>;
   saveAttachment(accountId: string, attachment: Attachment): Promise<void>;
   /** Fragt nach einem Ordner und legt alle Anlagen dort ab. Liefert die Zahl der gespeicherten Dateien. */
   saveAllAttachments(accountId: string, attachments: Attachment[]): Promise<number>;

@@ -6,6 +6,7 @@ import type {
   AccountInfo, Attachment, Backend, Draft, Folder, ListOptions, MessageFull, NewAccount,
 } from './types';
 import { t } from '../i18n';
+import { compareMessages, matchesSearch, parseSearch } from '../search';
 
 export const DEMO_ACCOUNT: AccountInfo = {
   id: 'demo',
@@ -47,6 +48,7 @@ function mail(partial: Omit<Partial<MessageFull>, 'from'> & { subject: string; h
     hasAttachment: !!partial.attachments?.length,
     size: text.length * 3 + 2000,
     importance: 'normal',
+    categories: [],
     attachments: [],
     messageId: [`${id}@beispiel.example`],
     references: [],
@@ -122,14 +124,12 @@ export const demoBackend: Backend = {
   },
 
   messages(_accountId, folderId, options: ListOptions) {
+    const query = parseSearch(options.search || '');
     let list = messages;
     if (!(options.search && options.allFolders)) list = list.filter((m) => m.folderIds.includes(folderId));
     if (options.unreadOnly) list = list.filter((m) => !m.seen);
-    if (options.search) {
-      const needle = options.search.toLowerCase();
-      list = list.filter((m) => [m.subject, m.text, ...m.from.map((a) => `${a.name} ${a.email}`)].join(' ').toLowerCase().includes(needle));
-    }
-    list = [...list].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+    if (options.search) list = list.filter((m) => matchesSearch(query, m, m.text || ''));
+    list = [...list].sort(compareMessages(options.sort));
     return wait({ items: list.slice(options.position, options.position + options.limit), total: list.length });
   },
 
@@ -140,6 +140,13 @@ export const demoBackend: Backend = {
 
   setFlags(_accountId, ids, flags) {
     for (const m of messages) if (ids.includes(m.id)) Object.assign(m, flags);
+    return wait(undefined);
+  },
+
+  setCategories(_accountId, ids, add, remove) {
+    for (const m of messages) {
+      if (ids.includes(m.id)) m.categories = [...new Set([...m.categories.filter((c) => !remove.includes(c)), ...add])].sort();
+    }
     return wait(undefined);
   },
 
@@ -205,6 +212,8 @@ export const demoBackend: Backend = {
   },
 
   blobDataUrl: () => wait('data:,'),
+  previewPdf: () => Promise.reject(new Error(t('Die Beispieldaten enthalten keine echten Anlagen.'))),
+  printHtml: () => Promise.reject(new Error(t('Drucken geht nur in der installierten App.'))),
   saveAllAttachments: () => Promise.reject(new Error(t('Die Beispieldaten enthalten keine echten Anlagen.'))),
   saveAttachment: () => Promise.reject(new Error(t('Die Beispieldaten enthalten keine echten Anlagen.'))),
   uploadAttachment: (_accountId, name, type, data) => wait({ blobId: 'u' + ++counter, name, type, size: data.byteLength }),

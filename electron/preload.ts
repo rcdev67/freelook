@@ -6,5 +6,8 @@ contextBridge.exposeInMainWorld('freelook', {
   onMailto: (handler: (url: string) => void) => {
     ipcRenderer.on('freelook:mailto', (_event, url: string) => handler(url));
   },
+  onChanged: (handler: (accountId: string) => void) => {
+    ipcRenderer.on('freelook:changed', (_event, accountId: string) => handler(accountId));
+  },
   platform: process.platform,
 });

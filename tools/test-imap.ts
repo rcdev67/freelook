@@ -6,6 +6,7 @@
 // Aufruf: npm run test:imap
 
 import assert from 'node:assert/strict';
+import { ImapFlow } from 'imapflow';
 import { SMTPServer } from 'smtp-server';
 import { ImapClient } from '../electron/imap';
 import type { Draft, Folder } from '../src/backend/types';
@@ -164,6 +165,31 @@ async function main(): Promise<void> {
     const hits = await client.messages('INBOX', { position: 0, limit: 50, search: 'Entwurf' });
     assert.deepEqual(hits.items.map((m) => m.subject), ['Entwurf']);
 
+    step('Sortieren nach Betreff, Absender, Größe und Datum');
+    const order = async (by: 'date' | 'from' | 'subject' | 'size', ascending: boolean) =>
+      (await client.messages('INBOX', { position: 0, limit: 50, sort: { by, ascending } })).items.map((m) => m.subject);
+    assert.deepEqual(await order('subject', true), ['Entwurf', 'Grüße aus der Werkstatt', 'Unterlagen']);
+    assert.deepEqual(await order('subject', false), ['Unterlagen', 'Grüße aus der Werkstatt', 'Entwurf']);
+    assert.deepEqual(await order('from', true), ['Entwurf', 'Grüße aus der Werkstatt', 'Unterlagen']);
+    assert.equal((await order('size', false))[0], 'Unterlagen');
+    assert.deepEqual(await order('date', true), ['Grüße aus der Werkstatt', 'Entwurf', 'Unterlagen']);
+    assert.deepEqual(await order('date', false), ['Unterlagen', 'Entwurf', 'Grüße aus der Werkstatt']);
+
+    step('Suchfilter: von, betreff, ist:ungelesen');
+    const find = async (search: string) => (await client.messages('INBOX', { position: 0, limit: 50, search })).items.map((m) => m.subject);
+    assert.deepEqual(await find('von:lena'), ['Entwurf']);
+    assert.deepEqual(await find('betreff:Unterlagen'), ['Unterlagen']);
+    assert.deepEqual(await find('from:roth subject:Unterlagen'), ['Unterlagen']);
+    assert.equal((await find('ist:ungelesen')).length, 2);
+    assert.deepEqual(await find('von:lena betreff:Unterlagen'), []);
+
+    step('Kategorien setzen und entfernen');
+    await client.setCategories([file.id], ['$label1', '$label4'], []);
+    assert.deepEqual((await client.messages('INBOX', { position: 0, limit: 50 })).items.find((m) => m.id === file.id)!.categories, ['$label1', '$label4']);
+    await client.setCategories([file.id], [], ['$label1']);
+    assert.deepEqual((await client.messages('INBOX', { position: 0, limit: 50 })).items.find((m) => m.id === file.id)!.categories, ['$label4']);
+    assert.deepEqual(text.categories, []);
+
     step('Nachricht lesen, Anlage holen');
     const full = await client.message(file.id);
     assert.equal(full.text?.trim(), 'Die Übersicht hängt an.');
@@ -193,6 +219,11 @@ async function main(): Promise<void> {
     assert.equal((await client.messages('Projekte/Halle', { position: 0, limit: 50 })).items[0].subject, 'Entwurf');
     assert.equal((await client.messages('INBOX', { position: 0, limit: 50 })).total, 2);
 
+    step('Suche über alle Ordner');
+    const everywhere = await client.messages('INBOX', { position: 0, limit: 50, search: 'Entwurf', allFolders: true });
+    assert.deepEqual(everywhere.items.map((m) => [m.subject, m.folderIds[0]]), [['Entwurf', 'Projekte/Halle']]);
+    assert.equal((await client.messages('INBOX', { position: 0, limit: 50, search: 'Entwurf' })).total, 0, 'im Posteingang liegt sie nicht mehr');
+
     step('Senden: Umschlag, Bcc, Kopie in „Gesendet“, Kennzeichen „beantwortet“');
     const upload = await client.upload('notiz.txt', 'text/plain', new TextEncoder().encode('Notiz').buffer as ArrayBuffer);
     const draft: Draft = {
@@ -200,7 +231,8 @@ async function main(): Promise<void> {
       cc: [],
       bcc: [{ email: 'geheim@example.org' }],
       subject: 'AW: Unterlagen – Rückfrage',
-      html: '<p>Danke, <b>angekommen</b>.</p>',
+      html: '<p>Danke, <b>angekommen</b>.</p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==">',
+      requestReceipt: true,
       text: 'Danke, angekommen.',
       importance: 'high',
       inReplyTo: full.messageId,
@@ -217,13 +249,22 @@ async function main(): Promise<void> {
     assert.match(received[0].raw, /^From: Test Nutzer <test@example\.org>/im);
     assert.match(received[0].raw, /uebersicht\.csv/);
     assert.match(received[0].raw, /notiz\.txt/);
+    assert.match(received[0].raw, /^Disposition-Notification-To: test@example\.org/im, 'die Bitte um Lesebestätigung steht in der Nachricht');
+    assert.doesNotMatch(received[0].raw, /data:image/, 'das eingefügte Bild ist zur Anlage geworden');
+    assert.match(received[0].raw, /^Content-ID:/im);
     const sent = await client.messages('Gesendet', { position: 0, limit: 50 });
     assert.equal(sent.total, 1);
     assert.equal(sent.items[0].subject, 'AW: Unterlagen – Rückfrage');
     assert.equal(sent.items[0].seen, true);
     const sentCopy = await client.message(sent.items[0].id);
     assert.equal(sentCopy.bcc[0]?.email, 'geheim@example.org');
-    assert.equal(sentCopy.attachments.length, 2);
+    assert.equal(sentCopy.attachments.filter((a) => !a.inline).length, 2);
+    assert.equal(sentCopy.attachments.filter((a) => a.inline).length, 1);
+
+    step('Antwort und Ursprung gehören zu einer Unterhaltung');
+    assert.equal(file.threadId, 'drei@roth-steuer.example');
+    assert.equal(sent.items[0].threadId, file.threadId);
+    assert.notEqual(text.threadId, file.threadId);
     assert.equal((await client.messages('INBOX', { position: 0, limit: 50 })).items.find((m) => m.id === file.id)!.answered, true);
 
     step('Entwurf speichern und ersetzen');
@@ -252,6 +293,18 @@ async function main(): Promise<void> {
     folders = await client.folders();
     assert.ok(!folders.some((f) => f.id === 'Projekte/Halle'));
     await assert.rejects(client.deleteFolder('INBOX'), /Standardordner/);
+
+    step('Neue Post wird ohne Nachfrage gemeldet (IDLE)');
+    let announce: () => void = () => undefined;
+    const announced = new Promise<void>((resolve) => { announce = resolve; });
+    client.watch(() => announce());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const other = new ImapFlow({ host: '127.0.0.1', port: IMAP_PORT, secure: false, doSTARTTLS: false, auth: { user: 'testuser', pass: 'testpass' }, logger: false });
+    await other.connect();
+    await other.append('INBOX', Buffer.from(plain.replace('<eins@', '<neu@'), 'utf8'));
+    await other.logout();
+    const timeout = new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('Der Server hat die neue Nachricht nicht gemeldet.')), 8000));
+    await Promise.race([announced, timeout]);
 
     console.log('IMAP/SMTP: alle Prüfungen bestanden.');
   } finally {

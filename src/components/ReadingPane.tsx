@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type MutableRefObject } from 'react';
 import { backend } from '../backend';
 import type { Attachment, MessageFull } from '../backend/types';
+import { MAIL_CATEGORIES } from '../categories';
 import { t } from '../i18n';
 import { Icon } from '../icons';
-import { avatarColor, displayName, formatLong, formatSize, hasRemoteContent, initials, sanitize, textToHtml } from '../util';
+import { avatarColor, displayName, escapeHtml, formatAddresses, formatLong, formatSize, hasRemoteContent, initials, sanitize, textToHtml } from '../util';
 import { ContextMenu, Modal, type MenuItem } from './Dialogs';
 
 /**
@@ -28,8 +29,14 @@ function frameDocument(html: string, allowRemote: boolean): string {
 }
 
 /** Bilder und Textdateien lassen sich gefahrlos in der App zeigen; alles andere wird nur gespeichert. */
-const previewKind = (a: Attachment): 'image' | 'text' | null =>
-  /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.type) ? 'image' : /^text\/(plain|csv|markdown)$/i.test(a.type) || /\.(txt|csv|md|log)$/i.test(a.name) ? 'text' : null;
+const previewKind = (a: Attachment): 'image' | 'text' | 'pdf' | null =>
+  /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.type)
+    ? 'image'
+    : /^application\/pdf$/i.test(a.type) || /\.pdf$/i.test(a.name)
+      ? 'pdf'
+      : /^text\/(plain|csv|markdown)$/i.test(a.type) || /\.(txt|csv|md|log)$/i.test(a.name)
+        ? 'text'
+        : null;
 
 function decodeText(dataUrl: string): string {
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
@@ -78,6 +85,11 @@ export function ReadingPane(props: {
   selectedCount: number;
   /** Bilder aus dem Internet ohne Nachfrage laden (Einstellung des Nutzers). */
   autoImages: boolean;
+  /** Die Nachricht füllt den ganzen Arbeitsbereich; dann gibt es eine Schaltfläche zum Schließen. */
+  zoomed: boolean;
+  onClose: () => void;
+  /** Hier legt der Lesebereich seine Druckfunktion ab, damit Strg+P sie erreicht. */
+  printRef: MutableRefObject<(() => void) | null>;
   onReply: () => void;
   onReplyAll: () => void;
   onForward: () => void;
@@ -127,6 +139,32 @@ export function ReadingPane(props: {
     return html;
   }, [clean, inline]);
 
+  /** Druckt die Nachricht mit einem Kopf aus Absender, Datum, Empfängern und Betreff, wie Outlook es tut. */
+  const print = () => {
+    if (!message) return;
+    const line = (label: string, value: string) => (value ? `<div><b>${escapeHtml(label)}</b> ${escapeHtml(value)}</div>` : '');
+    const files = message.attachments.filter((a) => !a.inline).map((a) => a.name).join('; ');
+    const head =
+      line(t('Von:'), formatAddresses(message.from)) + line(t('Gesendet:'), formatLong(message.receivedAt)) + line(t('An:'), formatAddresses(message.to)) +
+      line(t('Cc:'), formatAddresses(message.cc)) + line(t('Betreff:'), message.subject) + line(t('Anlagen:'), files);
+    const images = allowRemote ? 'data: https: http:' : 'data:';
+    const page = `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${images}; font-src data:">
+<title>${escapeHtml(message.subject || 'FreeLook')}</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 11pt; line-height: 1.4; color: #000; margin: 0; overflow-wrap: anywhere; }
+  .head { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid #000; }
+  .head b { display: inline-block; min-width: 5.5em; }
+  img { max-width: 100%; height: auto; }
+  blockquote { margin: 8px 0 8px 4px; padding-left: 10px; border-left: 2px solid #999; }
+</style></head><body><div class="head">${head}</div>${body}</body></html>`;
+    backend.printHtml(message.subject || 'FreeLook', page).catch((e: Error) => props.onError(e.message));
+  };
+  // Bei jedem Zeichnen neu ablegen: Die Funktion braucht den aktuellen Inhalt.
+  useEffect(() => {
+    props.printRef.current = message ? print : null;
+  });
+
   if (!message) {
     return (
       <div className="reading-pane is-empty">
@@ -150,6 +188,12 @@ export function ReadingPane(props: {
       .then((count) => count && props.onStatus(t('{count} Anlagen wurden gespeichert.', { count })))
       .catch((e: Error) => props.onError(e.message));
   };
+  /** PDF-Dateien zeigt ein eigenes Fenster, Bilder und Text der Dialog hier. */
+  const show = (a: Attachment) => {
+    if (previewKind(a) === 'pdf') {
+      if (accountId) backend.previewPdf(accountId, a).catch((e: Error) => props.onError(e.message));
+    } else setPreview(a);
+  };
   const openMenu = (event: MouseEvent, a: Attachment) => {
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
@@ -157,7 +201,7 @@ export function ReadingPane(props: {
       x: box.left,
       y: box.bottom + 2,
       items: [
-        { label: t('Vorschau'), icon: 'image', disabled: !previewKind(a), onClick: () => setPreview(a) },
+        { label: t('Vorschau'), icon: 'image', disabled: !previewKind(a), onClick: () => show(a) },
         { label: t('Speichern unter …'), icon: 'download', onClick: () => save(a) },
         { label: t('Alle Anlagen speichern …'), icon: 'folder', disabled: files.length < 2, onClick: saveAll },
       ],
@@ -169,8 +213,18 @@ export function ReadingPane(props: {
       <div className="reading-head">
         <div className="reading-subject">
           {message.importance === 'high' && <Icon name="important" size={18} className="tone-red" />}
-          {message.subject || t('(Kein Betreff)')}
+          <span className="reading-subject-text">{message.subject || t('(Kein Betreff)')}</span>
+          <button className="icon-button" onClick={print} title={t('Drucken (Strg+P)')}><Icon name="print" size={16} /></button>
+          {props.zoomed && <button className="icon-button" onClick={props.onClose} title={t('Schließen (Esc)')}><Icon name="close" size={16} /></button>}
         </div>
+        {message.categories.length > 0 && (
+          <div className="reading-categories">
+            {message.categories.map((id) => {
+              const category = MAIL_CATEGORIES.find((c) => c.id === id);
+              return category ? <span key={id} style={{ background: category.color }}>{t(category.name)}</span> : null;
+            })}
+          </div>
+        )}
         <div className="reading-meta">
           <div className="avatar" style={{ background: avatarColor(sender) }}>{initials(sender)}</div>
           <div className="reading-people">
@@ -224,7 +278,7 @@ export function ReadingPane(props: {
                   key={a.blobId + a.name}
                   title={a.name}
                   onClick={(e) => openMenu(e, a)}
-                  onDoubleClick={() => (previewKind(a) ? setPreview(a) : save(a))}
+                  onDoubleClick={() => (previewKind(a) ? show(a) : save(a))}
                   onContextMenu={(e) => openMenu(e, a)}
                 >
                   <span className="attachment-type">{extension || 'DAT'}</span>
