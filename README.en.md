@@ -17,7 +17,7 @@ source code; direction, decisions and responsibility lie with people.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.3.2)
+## Status (version 0.3.3)
 
 **Available:**
 
