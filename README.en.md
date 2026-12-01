@@ -17,7 +17,7 @@ source code; direction, decisions and responsibility lie with people.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.4.0)
+## Status (version 0.5.0)
 
 **Available:**
 
@@ -38,10 +38,17 @@ Outlook is a trademark of Microsoft Corporation.
   with filters such as `from:`, `to:`, `subject:`, `is:unread`.
 - **New mail at once:** over IMAP the server reports changes by itself (IDLE);
   polling every minute remains as a fallback.
-- **Reading:** a double-click opens a message large, Ctrl+P prints it with its
-  header lines, PDF attachments are shown in a window of their own.
-- **Writing:** font, size, colour, links and pictures in the text, request a
-  read receipt, spelling suggestions with a right-click.
+- **Reading:** a double-click opens a message large, Ctrl+P shows the print
+  preview (print from there or save as PDF), PDF attachments are shown in a
+  window of their own.
+- **Writing:** several drafts at once (put aside and bring back), font, size,
+  colour, links, pictures and tables in the text, request a read receipt,
+  spelling suggestions with a right-click.
+- **Send later:** schedule a message for a point in time; until then it stays
+  in the drafts folder and goes out as soon as FreeLook is running then.
+- **Rules:** move, categorize, flag, mark as read or delete new mail in the
+  inbox by sender, recipient or subject. The rules run in the program, not on
+  the server.
 - **Attachments:** attach (also by dragging or from the clipboard), save one
   by one or all at once, preview for pictures, text files and PDF, a reminder
   before sending when the text mentions an attachment and none is attached, a
@@ -82,13 +89,13 @@ Outlook is a trademark of Microsoft Corporation.
 2. Syncing calendar and contacts with the server (JMAP, otherwise
    CalDAV/CardDAV)
 3. Sign-in over OAuth (Microsoft, Google)
-4. Rules and out-of-office reply, delayed sending, encryption (S/MIME,
-   OpenPGP), tables in the text, preview for Office files
-5. Meeting requests, offline storage, several drafts and messages in windows
-   of their own
-6. A package for macOS, real Linux packages (AppImage, .deb), a signed
+4. Encryption and signing (OpenPGP, S/MIME)
+5. Offline storage: reading and writing without a connection
+6. Rules and out-of-office reply on the server (Sieve), preview for Office
+   files, messages in windows of their own, meeting requests
+7. A package for macOS, real Linux packages (AppImage, .deb), a signed
    installer
-7. Further languages
+8. Further languages
 
 ## Install
 
@@ -185,6 +192,7 @@ npm did not run Electron’s install script. In that case run
 | `src/App.tsx` | State, actions, keyboard, assembly |
 | `src/search.ts` | Splits a search into text and filters; comparison for sorted lists |
 | `src/categories.ts` | The colour categories and their keywords on the server |
+| `src/rules.ts` | Rules for incoming mail: when one matches and what happens then |
 | `src/threads.ts` | Groups messages into conversations |
 | `src/settings.ts` | The user’s settings and their defaults |
 | `src/style.css` | The entire look, light and dark |

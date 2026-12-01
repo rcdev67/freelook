@@ -250,28 +250,59 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
   },
 
   /**
-   * Druckt ein fertiges HTML-Dokument. Es wird in einem unsichtbaren Fenster
-   * ohne Skripte geladen; den Rest übernimmt der Druckdialog des Systems.
+   * Zeigt die Seitenansicht eines fertigen HTML-Dokuments. Der Druckdialog von
+   * Windows bietet für Programme wie dieses keine Vorschau; deshalb erzeugt
+   * FreeLook die Seiten selbst als PDF und zeigt sie in einem eigenen Fenster.
+   * Gedruckt wird von dort aus, und die Seiten lassen sich als PDF speichern.
    */
   async printHtml(title: string, html: string) {
-    const page = new BrowserWindow({
-      show: false,
-      title: String(title).slice(0, 200),
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
-    });
-    page.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    // Über eine Datei statt über eine data:-Adresse: Nachrichten mit eingebetteten Bildern sind dafür zu groß.
     const folder = path.join(app.getPath('temp'), 'FreeLook-Druck');
     fs.mkdirSync(folder, { recursive: true });
-    const target = path.join(folder, `${randomUUID()}.html`);
-    fs.writeFileSync(target, html, 'utf8');
+    const base = path.join(folder, randomUUID());
+    fs.writeFileSync(base + '.html', html, 'utf8');
+    // Das Dokument wird ohne Skripte in einem unsichtbaren Fenster geladen; von ihm stammen die Seiten und der Ausdruck.
+    const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+    page.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const cleanUp = () => {
+      if (!page.isDestroyed()) page.destroy();
+      for (const ending of ['.html', '.pdf']) fs.rm(base + ending, { force: true }, () => undefined);
+    };
     try {
-      await page.loadFile(target);
-      await new Promise<void>((resolve) => page.webContents.print({ printBackground: true }, () => resolve()));
-    } finally {
-      page.destroy();
-      fs.rm(target, { force: true }, () => undefined);
+      await page.loadFile(base + '.html');
+      fs.writeFileSync(base + '.pdf', await page.webContents.printToPDF({ printBackground: true, pageSize: 'A4' }));
+    } catch (err) {
+      cleanUp();
+      throw err;
     }
+    const name = String(title).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 80) || 'FreeLook';
+    const viewer = new BrowserWindow({
+      width: 980,
+      height: 860,
+      parent: win || undefined,
+      title: t('Seitenansicht – {title}', { title: name }),
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true },
+    });
+    // Die Menüleiste des Fensters dient als Werkzeugleiste: drei Befehle, jeder ein Klick.
+    viewer.setMenu(Menu.buildFromTemplate([
+      { label: t('Drucken …'), accelerator: 'CmdOrCtrl+P', click: () => { if (!page.isDestroyed()) page.webContents.print({ printBackground: true }); } },
+      {
+        label: t('Als PDF speichern …'),
+        accelerator: 'CmdOrCtrl+S',
+        click: async () => {
+          const choice = await dialog.showSaveDialog(viewer, {
+            title: t('Als PDF speichern'),
+            defaultPath: path.join(app.getPath('documents'), name + '.pdf'),
+            filters: [{ name: 'PDF', extensions: ['pdf'] }],
+          });
+          if (!choice.canceled && choice.filePath) fs.copyFileSync(base + '.pdf', choice.filePath);
+        },
+      },
+      { label: t('Schließen'), accelerator: 'Esc', click: () => viewer.close() },
+    ]));
+    viewer.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    viewer.webContents.on('will-navigate', (event) => event.preventDefault());
+    viewer.on('closed', cleanUp);
+    await viewer.loadFile(base + '.pdf');
   },
 
   async saveAllAttachments(accountId: string, attachments: Attachment[]) {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import { backend, enableDemo, inApp } from './backend';
 import type { AccountInfo, CalEvent, Contact, Draft, Folder, MessageFull, MessageSummary, NewAccount, SortOrder, Task, UpdateInfo } from './backend/types';
 import { MAIL_CATEGORIES } from './categories';
+import { planRules, type Rule } from './rules';
 import { buildRows } from './threads';
 import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
 import { Compose, type ComposeInit } from './components/Compose';
@@ -13,6 +14,7 @@ import { FolderPane, type FolderRef } from './components/FolderPane';
 import { MessageList } from './components/MessageList';
 import { ContactDialog, newContact, PeopleView } from './components/People';
 import { ReadingPane } from './components/ReadingPane';
+import { RulesDialog } from './components/Rules';
 import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
 import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
 import { Icon, type IconName } from './icons';
@@ -31,10 +33,30 @@ type DialogState =
   | { kind: 'confirm'; title: string; text: string; confirm: string; onConfirm: () => void }
   | { kind: 'move' }
   | { kind: 'categories' }
+  | { kind: 'rules' }
+  | { kind: 'outbox' }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
   | { kind: 'task'; task: Task };
+
+/** Ein offenes Verfassen-Fenster. Mehrere können zugleich offen sein; eines liegt vorn, die anderen sind abgelegt. */
+interface OpenCompose extends ComposeInit {
+  key: string;
+}
+
+/** Eine Nachricht, die zu einem späteren Zeitpunkt gesendet wird. Sie liegt bis dahin als Entwurf auf dem Server. */
+interface Scheduled {
+  id: string;
+  accountId: string;
+  draftId: string;
+  sendAt: string;
+  subject: string;
+  to: string;
+  draft: Omit<Draft, 'attachments' | 'draftId'>;
+  /** Die Meldung, wenn das Senden gescheitert ist; dann wird nicht von selbst erneut versucht. */
+  error?: string;
+}
 
 const MODULES: { id: Module; label: string; icon: IconName }[] = [
   { id: 'mail', label: t('E-Mail'), icon: 'mail' },
@@ -110,7 +132,26 @@ export function App() {
   const [module, setModule] = useState<Module>('mail');
   const [tab, setTab] = useState('home');
   const [backstage, setBackstage] = useState<BackstagePage | null>(null);
-  const [compose, setCompose] = useState<ComposeInit | null>(null);
+  const [composes, setComposes] = useState<OpenCompose[]>([]);
+  const [activeCompose, setActiveCompose] = useState<string | null>(null);
+  const [outbox, setOutbox, outboxLoaded] = useStored<Scheduled[]>('outbox', []);
+  const [rules, setRules] = useStored<Rule[]>('rules', []);
+  /** Je Konto der Zeitpunkt der neuesten Nachricht, auf die die Regeln schon angewendet wurden. */
+  const [rulesSeen, setRulesSeen] = useStored<Record<string, string>>('rulesSeen', {});
+
+  /** Öffnet ein Verfassen-Fenster. Ein Entwurf, der schon offen ist, kommt nach vorn statt doppelt aufzugehen. */
+  const setCompose = (init: ComposeInit) => {
+    const open = init.draftId ? composes.find((c) => c.draftId === init.draftId) : undefined;
+    if (open) return setActiveCompose(open.key);
+    const key = uid();
+    setComposes((list) => [...list, { ...init, key }]);
+    setActiveCompose(key);
+  };
+
+  const closeCompose = (key: string) => {
+    setComposes((list) => list.filter((c) => c.key !== key));
+    setActiveCompose((active) => (active === key ? null : active));
+  };
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -227,6 +268,55 @@ export function App() {
     return list;
   }, []);
 
+  // ---- Regeln für eingehende Post ------------------------------------------
+  // Die Rückrufe unten leben länger als ein Zeichnen; über diese Verweise sehen sie den aktuellen Stand.
+  const rulesRef = useRef(rules);
+  rulesRef.current = rules;
+  const rulesSeenRef = useRef(rulesSeen);
+  rulesSeenRef.current = rulesSeen;
+  const foldersRef = useRef(folders);
+  foldersRef.current = folders;
+  const rulesBusy = useRef(new Set<string>());
+
+  /** Führt aus, was die Regeln für die genannten Nachrichten vorsehen. Liefert die Zahl der betroffenen Nachrichten. */
+  const applyRules = useCallback(async (accountId: string, messages: MessageSummary[]): Promise<number> => {
+    const plan = planRules(rulesRef.current, accountId, messages);
+    for (const [folderId, ids] of plan.moves) await backend.move(accountId, ids, folderId);
+    for (const [category, ids] of plan.categories) await backend.setCategories(accountId, ids, [category], []);
+    if (plan.read.length) await backend.setFlags(accountId, plan.read, { seen: true });
+    if (plan.flag.length) await backend.setFlags(accountId, plan.flag, { flagged: true });
+    if (plan.remove.length) await backend.remove(accountId, plan.remove, false);
+    return plan.count;
+  }, []);
+
+  /** Wendet die Regeln auf Nachrichten an, die seit dem letzten Mal im Posteingang eingetroffen sind. */
+  const checkRules = useCallback(async (accountId: string) => {
+    if (!rulesRef.current.some((r) => r.enabled && r.accountId === accountId) || rulesBusy.current.has(accountId)) return;
+    const inbox = (foldersRef.current[accountId] || []).find((f) => f.role === 'inbox');
+    if (!inbox) return;
+    rulesBusy.current.add(accountId);
+    try {
+      const since = rulesSeenRef.current[accountId];
+      // Beim ersten Mal gilt nur, was ab jetzt kommt; die vorhandene Post bleibt unberührt.
+      if (!since) return setRulesSeen((seen) => ({ ...seen, [accountId]: new Date().toISOString() }));
+      const { items: newest } = await backend.messages(accountId, inbox.id, { position: 0, limit: 50 });
+      const fresh = newest.filter((m) => m.receivedAt > since && !m.draft);
+      if (!fresh.length) return;
+      const latest = fresh.reduce((max, m) => (m.receivedAt > max ? m.receivedAt : max), since);
+      const count = await applyRules(accountId, fresh);
+      setRulesSeen((seen) => ({ ...seen, [accountId]: latest }));
+      if (count) {
+        setStatus(count === 1 ? t('Eine Regel wurde auf eine neue Nachricht angewendet.') : t('Regeln wurden auf {count} neue Nachrichten angewendet.', { count }));
+        await refreshFolders(accountId);
+        setReload((n) => n + 1);
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      rulesBusy.current.delete(accountId);
+    }
+  }, [applyRules, refreshFolders, setRulesSeen, fail]);
+
   const loadAccounts = useCallback(async () => {
     const list = await backend.accounts();
     setAccounts(list);
@@ -260,23 +350,24 @@ export function App() {
     setStatus(t('Senden/Empfangen …'));
     try {
       await Promise.all(accounts.map((a) => refreshFolders(a.id)));
+      accounts.forEach((a) => void checkRules(a.id));
       setReload((n) => n + 1);
       setStatus(t('Alle Ordner sind auf dem neuesten Stand.'));
     } catch (e) {
       setStatus(t('Fehler beim Senden/Empfangen'));
       fail(e);
     }
-  }, [accounts, refreshFolders, fail]);
+  }, [accounts, refreshFolders, checkRules, fail]);
 
   // Regelmäßig nachsehen, ob neue Post da ist. Push über JMAP folgt später.
   useEffect(() => {
     if (!accounts.length) return;
     const timer = setInterval(() => {
-      accounts.forEach((a) => refreshFolders(a.id).catch(() => undefined));
+      accounts.forEach((a) => refreshFolders(a.id).then(() => checkRules(a.id)).catch(() => undefined));
       setReload((n) => n + 1);
     }, 60_000);
     return () => clearInterval(timer);
-  }, [accounts, refreshFolders]);
+  }, [accounts, refreshFolders, checkRules]);
 
   const selectFolder = (ref: FolderRef) => {
     setModule('mail');
@@ -355,11 +446,11 @@ export function App() {
     window.freelook?.onChanged((id) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        refreshFolders(id).catch(() => undefined);
+        refreshFolders(id).then(() => checkRules(id)).catch(() => undefined);
         setReload((n) => n + 1);
       }, 800);
     });
-  }, [refreshFolders]);
+  }, [refreshFolders, checkRules]);
 
   const setSort = (next: SortOrder) => {
     setSortOrder(next);
@@ -528,21 +619,69 @@ export function App() {
     setZoomed(true);
   };
 
-  const sendDraft = async (draft: Draft) => {
-    if (!compose) return;
-    await backend.send(compose.accountId, draft);
+  const sendDraft = async (id: string, draft: Draft) => {
+    await backend.send(id, draft);
     setStatus(t('Die Nachricht wurde gesendet.'));
-    afterChange(compose.accountId);
+    afterChange(id);
     setReload((n) => n + 1);
   };
 
-  const saveDraft = async (draft: Draft) => {
-    const id = await backend.saveDraft(compose!.accountId, draft);
+  const saveDraft = async (id: string, draft: Draft) => {
+    const draftId = await backend.saveDraft(id, draft);
     setStatus(t('Der Entwurf wurde gespeichert.'));
-    afterChange(compose!.accountId);
+    afterChange(id);
     setReload((n) => n + 1);
-    return id;
+    return draftId;
   };
+
+  // ---- Später senden ------------------------------------------------------
+  /**
+   * Merkt eine Nachricht für später vor. Sie wird als Entwurf auf dem Server
+   * abgelegt, damit auch ihre Anlagen einen Neustart überstehen; gesendet wird
+   * sie von hier aus, sobald der Zeitpunkt erreicht ist und FreeLook läuft.
+   */
+  const scheduleDraft = async (id: string, draft: Draft, sendAt: string) => {
+    const draftId = await backend.saveDraft(id, draft);
+    if (!draftId) throw new Error(t('Dieser Mailserver meldet gespeicherte Entwürfe nicht zurück. Die Nachricht lässt sich deshalb nicht vormerken; sie liegt jetzt in den Entwürfen.'));
+    const { attachments: _attachments, draftId: _old, ...rest } = draft;
+    setOutbox((list) => [...list, { id: uid(), accountId: id, draftId, sendAt, subject: draft.subject, to: formatAddresses(draft.to), draft: rest }]);
+    setStatus(t('Die Nachricht wird am {time} gesendet.', { time: formatLong(sendAt) }));
+    afterChange(id);
+    setReload((n) => n + 1);
+  };
+
+  const sendingNow = useRef(new Set<string>());
+  const sendScheduled = useCallback(async (entry: Scheduled) => {
+    if (sendingNow.current.has(entry.id)) return;
+    sendingNow.current.add(entry.id);
+    try {
+      // Die Anlagen stehen im Entwurf auf dem Server; von dort werden sie mitgenommen.
+      const stored = await backend.message(entry.accountId, entry.draftId);
+      await backend.send(entry.accountId, { ...entry.draft, attachments: stored.attachments.filter((a) => !a.inline), draftId: entry.draftId });
+      setOutbox((list) => list.filter((e) => e.id !== entry.id));
+      setStatus(t('Die vorgemerkte Nachricht „{subject}“ wurde gesendet.', { subject: entry.subject }));
+      refreshFolders(entry.accountId).catch(() => undefined);
+      setReload((n) => n + 1);
+    } catch (e) {
+      const detail = (e as Error).message;
+      setOutbox((list) => list.map((x) => (x.id === entry.id ? { ...x, error: detail } : x)));
+      setError(t('Die vorgemerkte Nachricht „{subject}“ wurde nicht gesendet: {detail}', { subject: entry.subject, detail }));
+    } finally {
+      sendingNow.current.delete(entry.id);
+    }
+  }, [setOutbox, refreshFolders]);
+
+  // Alle zwanzig Sekunden nachsehen, ob eine vorgemerkte Nachricht fällig ist; auch gleich nach dem Start.
+  useEffect(() => {
+    if (!outboxLoaded || !accounts.length) return;
+    const due = () =>
+      outbox
+        .filter((e) => !e.error && new Date(e.sendAt).getTime() <= Date.now() && accounts.some((a) => a.id === e.accountId))
+        .forEach((e) => void sendScheduled(e));
+    due();
+    const timer = setInterval(due, 20_000);
+    return () => clearInterval(timer);
+  }, [outbox, outboxLoaded, accounts, sendScheduled]);
 
   useEffect(() => {
     window.freelook?.onMailto((url) => {
@@ -691,7 +830,7 @@ export function App() {
   // ---- Tastatur -----------------------------------------------------------
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e: KeyboardEvent) => {
-    if (compose || dialog || backstage) return;
+    if (activeCompose || dialog || backstage) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     const typing = isTyping(e.target);
@@ -781,6 +920,12 @@ export function App() {
           { id: 'all', label: t('Alle Ordner\nsenden/empfangen'), icon: 'sync', large: true, tone: 'blue', onClick: () => void sendReceive() },
           { id: 'one', label: t('Ordner aktualisieren'), icon: 'sync', onClick: () => setReload((n) => n + 1) },
         ],
+      }, {
+        label: t('Später senden'),
+        buttons: [{
+          id: 'outbox', label: outbox.length ? t('Postausgang\n({count})', { count: outbox.length }) : t('Postausgang'), icon: 'clock', large: true,
+          title: t('Nachrichten, die zu einem späteren Zeitpunkt gesendet werden'), onClick: () => setDialog({ kind: 'outbox' }),
+        }],
       }];
     }
     if (tab === 'folder') {
@@ -839,7 +984,10 @@ export function App() {
       },
       {
         label: t('Verschieben'),
-        buttons: [{ id: 'move', label: t('Verschieben'), icon: 'move', large: true, tone: 'orange', onClick: canAct && (() => setDialog({ kind: 'move' })) }],
+        buttons: [
+          { id: 'move', label: t('Verschieben'), icon: 'move', large: true, tone: 'orange', onClick: canAct && (() => setDialog({ kind: 'move' })) },
+          { id: 'rules', label: t('Regeln'), icon: 'rules', large: true, onClick: () => setDialog({ kind: 'rules' }) },
+        ],
       },
       {
         label: t('Kategorien'),
@@ -869,7 +1017,7 @@ export function App() {
     ];
     // Die Aktionen lesen den aktuellen Zustand; neu berechnet wird bei jeder Änderung, die eine Schaltfläche betrifft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [module, tab, selected, items, message, folder, accountId, filter, reading, showFolders, calendarView, calendarDate, taskFilter, contactId, contacts, accounts, settings]);
+  }, [module, tab, selected, items, message, folder, accountId, filter, reading, showFolders, calendarView, calendarDate, taskFilter, contactId, contacts, accounts, settings, outbox]);
 
   // ---- Darstellung --------------------------------------------------------
   const moduleLabel = MODULES.find((m) => m.id === module)!.label;
@@ -1133,21 +1281,38 @@ export function App() {
         />
       )}
 
-      {compose && accounts.find((a) => a.id === compose.accountId) && (
-        <Compose
-          key={compose.draftId || compose.answeredId || compose.forwardedId || 'new'}
-          init={compose}
-          account={accounts.find((a) => a.id === compose.accountId)!}
-          contacts={contacts}
-          maxAttachMb={settings.maxAttachMb}
-          attachReminder={settings.attachReminder}
-          signature={signatureBlock(settings, compose.accountId)}
-          onEditSignature={() => setBackstage('signature')}
-          onSend={sendDraft}
-          onSaveDraft={saveDraft}
-          onUpload={async (file) => backend.uploadAttachment(compose.accountId, file.name, file.type || 'application/octet-stream', await file.arrayBuffer())}
-          onClose={() => setCompose(null)}
-        />
+      {composes.map((compose) => {
+        const owner = accounts.find((a) => a.id === compose.accountId);
+        if (!owner) return null;
+        // Abgelegte Fenster bleiben bestehen und sind nur ausgeblendet; so geht kein getippter Text verloren.
+        return (
+          <div key={compose.key} style={compose.key === activeCompose ? undefined : { display: 'none' }}>
+            <Compose
+              init={compose}
+              account={owner}
+              contacts={contacts}
+              maxAttachMb={settings.maxAttachMb}
+              attachReminder={settings.attachReminder}
+              signature={signatureBlock(settings, compose.accountId)}
+              onEditSignature={() => setBackstage('signature')}
+              onSend={(draft) => sendDraft(compose.accountId, draft)}
+              onSaveDraft={(draft) => saveDraft(compose.accountId, draft)}
+              onSchedule={(draft, sendAt) => scheduleDraft(compose.accountId, draft, sendAt)}
+              onUpload={async (file) => backend.uploadAttachment(compose.accountId, file.name, file.type || 'application/octet-stream', await file.arrayBuffer())}
+              onMinimize={() => setActiveCompose(null)}
+              onClose={() => closeCompose(compose.key)}
+            />
+          </div>
+        );
+      })}
+      {composes.length > 0 && !activeCompose && (
+        <div className="compose-tabs">
+          {composes.map((compose) => (
+            <button key={compose.key} onClick={() => setActiveCompose(compose.key)} title={t('Dieses Fenster wieder öffnen')}>
+              <Icon name="pencil" size={13} /> {compose.subject || compose.title}
+            </button>
+          ))}
+        </div>
       )}
 
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
@@ -1195,6 +1360,43 @@ export function App() {
               );
             })}
           </div>
+        </Modal>
+      )}
+      {dialog?.kind === 'rules' && (
+        <RulesDialog
+          rules={rules}
+          accounts={accounts.filter((a) => !a.demo || !inApp)}
+          folders={folders}
+          accountId={accountId}
+          onChange={setRules}
+          onApplyNow={() => {
+            if (!accountId) return;
+            applyRules(accountId, items)
+              .then((count) => {
+                setStatus(t('Die Regeln haben {count} Nachrichten in diesem Ordner erfasst.', { count }));
+                afterChange(accountId);
+                setReload((n) => n + 1);
+              })
+              .catch(fail);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'outbox' && (
+        <Modal title={t('Postausgang')} width={620} onClose={() => setDialog(null)} footer={<button className="button is-primary" onClick={() => setDialog(null)}>{t('Schließen')}</button>}>
+          <p className="modal-text">{t('Diese Nachrichten sendet FreeLook zum genannten Zeitpunkt, sofern das Programm dann läuft; sonst gleich beim nächsten Start. Bis dahin liegen sie in den Entwürfen.')}</p>
+          {outbox.length === 0 && <div className="list-note">{t('Es ist keine Nachricht vorgemerkt.')}</div>}
+          {outbox.map((entry) => (
+            <div className="outbox-row" key={entry.id}>
+              <div>
+                <div className="outbox-subject">{entry.subject || t('(Kein Betreff)')}</div>
+                <div className="outbox-meta">{t('An:')} {entry.to} · {formatLong(entry.sendAt)}</div>
+                {entry.error && <div className="outbox-error">{entry.error}</div>}
+              </div>
+              <button className="button" onClick={() => { setOutbox((list) => list.map((e) => (e.id === entry.id ? { ...e, error: undefined } : e))); void sendScheduled({ ...entry, error: undefined }); }}>{t('Jetzt senden')}</button>
+              <button className="button" title={t('Die Nachricht bleibt als Entwurf erhalten')} onClick={() => setOutbox((list) => list.filter((e) => e.id !== entry.id))}>{t('Nicht senden')}</button>
+            </div>
+          ))}
         </Modal>
       )}
       {dialog?.kind === 'shortcuts' && (

@@ -90,6 +90,10 @@ export function Compose(props: {
   onSend: (draft: Draft) => Promise<void>;
   onSaveDraft: (draft: Draft) => Promise<string>;
   onUpload: (file: File) => Promise<Attachment>;
+  /** Merkt die Nachricht für später vor. */
+  onSchedule: (draft: Draft, sendAt: string) => Promise<void>;
+  /** Legt das Fenster ab, ohne es zu schließen. */
+  onMinimize: () => void;
   onClose: () => void;
 }) {
   const { init } = props;
@@ -107,6 +111,12 @@ export function Compose(props: {
   const [asking, setAsking] = useState<'close' | 'subject' | 'attachment' | null>(null);
   const [maximized, setMaximized] = useState(false);
   const [receipt, setReceipt] = useState(false);
+  /** Zeitpunkt für „Später senden“ als Wert des Eingabefelds; null heißt, die Eingabe ist geschlossen. */
+  const [later, setLater] = useState<string | null>(null);
+  /** Der Zeitpunkt, für den das laufende Senden gilt; leer heißt sofort. */
+  const sendAt = useRef<string | null>(null);
+  /** Größe der Tabelle, die eingefügt werden soll; null heißt, die Eingabe ist geschlossen. */
+  const [table, setTable] = useState<{ rows: number; columns: number } | null>(null);
   /** Adresse für einen Verweis; null heißt, die Eingabe ist geschlossen. */
   const [link, setLink] = useState<string | null>(null);
   const imagePicker = useRef<HTMLInputElement>(null);
@@ -166,9 +176,10 @@ export function Compose(props: {
     if (props.attachReminder && !ignoreAttachment && !attachments.length && mentionsAttachment(`${subject} ${ownText()}`)) return setAsking('attachment');
     setAsking(null);
     setError('');
-    setBusy(t('Wird gesendet …'));
+    setBusy(sendAt.current ? t('Wird vorgemerkt …') : t('Wird gesendet …'));
     try {
-      await props.onSend(draft);
+      if (sendAt.current) await props.onSchedule(draft, sendAt.current);
+      else await props.onSend(draft);
       props.onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -193,6 +204,34 @@ export function Compose(props: {
   };
 
   const close = () => (dirty ? setAsking('close') : props.onClose());
+
+  /** Vorbelegung für „Später senden“: die nächste volle Stunde, in Ortszeit. */
+  const nextHour = () => {
+    const d = new Date(Date.now() + 3600_000);
+    d.setMinutes(0, 0, 0);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  const planSend = () => {
+    const when = later ? new Date(later) : null;
+    if (!when || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) return setError(t('Der Zeitpunkt muss in der Zukunft liegen.'));
+    sendAt.current = when.toISOString();
+    setLater(null);
+    void send();
+  };
+
+  const insertTable = () => {
+    if (!table) return;
+    const rows = Math.max(1, Math.min(30, table.rows));
+    const columns = Math.max(1, Math.min(12, table.columns));
+    setTable(null);
+    const cell = '<td style="border:1px solid #999;padding:4px 8px;min-width:60px">&nbsp;</td>';
+    const html = `<table style="border-collapse:collapse"><tbody>${`<tr>${cell.repeat(columns)}</tr>`.repeat(rows)}</tbody></table><p><br></p>`;
+    restoreRange();
+    document.execCommand('insertHTML', false, html);
+    setDirty(true);
+  };
 
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -286,6 +325,9 @@ export function Compose(props: {
       >
         <div className="compose-title">
           <span>{t('{title} – Nachricht (HTML)', { title: subject.trim() || init.title })}</span>
+          <button className="icon-button" onClick={props.onMinimize} title={t('Ablegen: Das Fenster bleibt offen und lässt sich unten rechts wieder holen')}>
+            <Icon name="down" size={13} />
+          </button>
           <button className="icon-button" onClick={() => setMaximized((m) => !m)} title={maximized ? t('Verkleinern') : t('Maximieren')}>
             <Icon name={maximized ? 'chevronDown' : 'file'} size={13} />
           </button>
@@ -320,6 +362,9 @@ export function Compose(props: {
           <button className="tool" title={t('Bild einfügen')} onMouseDown={(e) => { e.preventDefault(); rememberRange(); }} onClick={() => imagePicker.current?.click()}>
             <Icon name="image" size={15} />
           </button>
+          <button className="tool" title={t('Tabelle einfügen')} onMouseDown={(e) => { e.preventDefault(); rememberRange(); }} onClick={() => setTable({ rows: 3, columns: 3 })}>
+            <Icon name="table" size={15} />
+          </button>
           <input ref={imagePicker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => insertImage(e.target.files)} />
           <span className="tool-separator" />
           <button className="tool is-wide" onClick={() => filePicker.current?.click()} title={t('Datei anfügen')}>
@@ -352,13 +397,16 @@ export function Compose(props: {
             <Icon name="pencil" size={15} /> {t('Signatur')}
           </button>
           <span className="tool-separator" />
+          <button className="tool is-wide" onClick={() => setLater(nextHour())} title={t('Die Nachricht zu einem späteren Zeitpunkt senden. FreeLook muss dann laufen.')}>
+            <Icon name="clock" size={15} /> {t('Später senden')}
+          </button>
           <button className="tool is-wide" onClick={() => void save(false)} title={t('Entwurf speichern (Strg+S)')}>{t('Speichern')}</button>
           {!showBcc && <button className="tool is-wide" onClick={() => setShowBcc(true)}>{t('Bcc')}</button>}
           <input ref={filePicker} type="file" multiple hidden onChange={(e) => void addFiles(e.target.files)} />
         </div>
 
         <div className="compose-head">
-          <button className="send-button" onClick={() => void send()} disabled={!!busy} title={t('Senden (Strg+Eingabe)')}>
+          <button className="send-button" onClick={() => { sendAt.current = null; void send(); }} disabled={!!busy} title={t('Senden (Strg+Eingabe)')}>
             <Icon name="send" size={26} />
             <span>{t('Senden')}</span>
           </button>
@@ -390,6 +438,23 @@ export function Compose(props: {
           </div>
         </div>
 
+        {later !== null && (
+          <div className="compose-notice is-question">
+            <span>{t('Senden am:')}</span>
+            <input className="compose-link" type="datetime-local" autoFocus value={later} onChange={(e) => setLater(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setLater(null); } }} />
+            <button className="button is-primary" onClick={planSend}>{t('Vormerken')}</button>
+            <button className="button" onClick={() => setLater(null)}>{t('Abbrechen')}</button>
+          </div>
+        )}
+        {table !== null && (
+          <div className="compose-notice is-question">
+            <span>{t('Tabelle:')}</span>
+            <label className="compose-number">{t('Zeilen')} <input type="number" min={1} max={30} value={table.rows} onChange={(e) => setTable({ ...table, rows: Number(e.target.value) || 1 })} /></label>
+            <label className="compose-number">{t('Spalten')} <input type="number" min={1} max={12} value={table.columns} onChange={(e) => setTable({ ...table, columns: Number(e.target.value) || 1 })} /></label>
+            <button className="button is-primary" onClick={insertTable}>{t('Einfügen')}</button>
+            <button className="button" onClick={() => setTable(null)}>{t('Abbrechen')}</button>
+          </div>
+        )}
         {link !== null && (
           <div className="compose-notice is-question">
             <span>{t('Adresse des Verweises:')}</span>
@@ -426,7 +491,7 @@ export function Compose(props: {
             ) : (
               <button className="button is-primary" onClick={() => void send(true, asking === 'attachment')}>{t('Trotzdem senden')}</button>
             )}
-            <button className="button" onClick={() => setAsking(null)}>{t('Abbrechen')}</button>
+            <button className="button" onClick={() => { sendAt.current = null; setAsking(null); }}>{t('Abbrechen')}</button>
           </div>
         )}
 

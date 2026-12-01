@@ -42,6 +42,7 @@ const PATHS = {
   important: 'M12 4v10 M12 18.5v.01',
   down: 'M12 4v15 M6 13l6 6 6-6',
   up: 'M12 20V5 M6 11l6-6 6 6',
+  table: 'M3 5h18v14H3z M3 10h18 M3 14.5h18 M9 5v14 M15 5v14',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2',
   image: 'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M15.5 9v.01',
   user: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M4 21c0-4 4-6 8-6s8 2 8 6',

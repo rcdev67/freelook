@@ -18,7 +18,7 @@ Quelltexts; Richtung, Entscheidungen und Verantwortung liegen bei Menschen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.4.0)
+## Stand (Version 0.5.0)
 
 **Vorhanden:**
 
@@ -41,10 +41,17 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   `ist:ungelesen`.
 - **Neue Post sofort:** Über IMAP meldet der Server Änderungen von sich aus
   (IDLE); die Abfrage im Minutentakt bleibt als Rückfall.
-- **Lesen:** Doppelklick öffnet eine Nachricht groß, Strg+P druckt sie mit
-  Kopfzeilen, PDF-Anlagen zeigt ein eigenes Fenster.
-- **Schreiben:** Schriftart, Größe, Farbe, Verweise und Bilder im Text,
+- **Lesen:** Doppelklick öffnet eine Nachricht groß, Strg+P zeigt die
+  Seitenansicht (von dort drucken oder als PDF speichern), PDF-Anlagen zeigt
+  ein eigenes Fenster.
+- **Schreiben:** mehrere Entwürfe gleichzeitig (ablegen und wieder holen),
+  Schriftart, Größe, Farbe, Verweise, Bilder und Tabellen im Text,
   Lesebestätigung anfordern, Rechtschreibvorschläge per Rechtsklick.
+- **Später senden:** Eine Nachricht für einen Zeitpunkt vormerken; sie liegt
+  bis dahin in den Entwürfen und geht hinaus, sobald FreeLook dann läuft.
+- **Regeln:** Neue Post im Posteingang nach Absender, Empfänger oder Betreff
+  verschieben, kategorisieren, kennzeichnen, als gelesen markieren oder
+  löschen. Die Regeln laufen im Programm, nicht auf dem Server.
 - **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
   oder alle auf einmal speichern, Vorschau für Bilder, Textdateien und PDF,
   Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
@@ -85,12 +92,12 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
 2. Kalender und Kontakte mit dem Server abgleichen (JMAP, sonst CalDAV/CardDAV)
 3. Anmeldung über OAuth (Microsoft, Google)
-4. Regeln und Abwesenheitsnotiz, verzögertes Senden, Verschlüsselung (S/MIME,
-   OpenPGP), Tabellen im Text, Vorschau für Office-Dateien
-5. Besprechungsanfragen, Offline-Speicher, mehrere Entwürfe und Nachrichten
-   in eigenen Fenstern
-6. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
-7. Weitere Sprachen
+4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
+5. Offline-Speicher: lesen und schreiben ohne Verbindung
+6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
+   Office-Dateien, Nachrichten in eigenen Fenstern, Besprechungsanfragen
+7. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
+8. Weitere Sprachen
 
 ## Installieren
 
@@ -189,6 +196,7 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `src/App.tsx` | Zustand, Aktionen, Tastatur, Zusammenbau |
 | `src/search.ts` | Zerlegt die Suche in Text und Filter; Vergleich für sortierte Listen |
 | `src/categories.ts` | Die Farbkategorien und ihre Schlüsselwörter auf dem Server |
+| `src/rules.ts` | Regeln für eingehende Post: wann eine zutrifft und was dann geschieht |
 | `src/threads.ts` | Fasst Nachrichten zu Unterhaltungen zusammen |
 | `src/settings.ts` | Einstellungen des Nutzers und ihre Vorgaben |
 | `src/style.css` | Das gesamte Aussehen, hell und dunkel |
