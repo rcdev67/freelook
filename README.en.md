@@ -93,9 +93,11 @@ Outlook is a trademark of Microsoft Corporation.
 5. Offline storage: reading and writing without a connection
 6. Rules and out-of-office reply on the server (Sieve), preview for Office
    files, messages in windows of their own, meeting requests
-7. A package for macOS, real Linux packages (AppImage, .deb), a signed
+7. A plugin interface that makes it easy to integrate functions of other
+   programs and additional functions
+8. A package for macOS, real Linux packages (AppImage, .deb), a signed
    installer
-8. Further languages
+9. Further languages
 
 ## Install
 
@@ -279,6 +281,12 @@ Made on 30 November 2026.
 - **Foreign HTML never runs in the app’s own document.** The reading pane is a
   frame without scripts and with its own content security policy. Where a
   quotation does enter the app (replying), it is cleaned with DOMPurify first.
+- **Extensible through plugins** (goal, decided on 1 December 2026, not yet
+  built). FreeLook is to get an interface through which functions of external
+  programs and additional functions can be integrated without changing the
+  core. Whoever works on the core keeps it open for that: actions, ribbon,
+  data access and settings each stay bundled in one place where a plugin can
+  later hook in.
 - **An open source project.** German is the source language of interface,
   comments and documentation; English is the translation. Identifiers and file
   names are in English so that everyone can contribute.

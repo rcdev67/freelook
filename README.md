@@ -96,8 +96,10 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 5. Offline-Speicher: lesen und schreiben ohne Verbindung
 6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
    Office-Dateien, Nachrichten in eigenen Fenstern, Besprechungsanfragen
-7. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
-8. Weitere Sprachen
+7. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
+   zusätzliche Funktionen einfach einbinden lassen
+8. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
+9. Weitere Sprachen
 
 ## Installieren
 
@@ -281,6 +283,12 @@ Getroffen am 30.11.2026.
 - **Fremdes HTML läuft nie im Dokument der App.** Der Lesebereich ist ein
   Rahmen ohne Skripte mit eigener Inhaltsrichtlinie. Wo ein Zitat doch in die
   App gelangt (Antworten), wird es vorher mit DOMPurify bereinigt.
+- **Erweiterbar über Plugins** (Ziel, entschieden am 01.12.2026, noch nicht
+  gebaut). FreeLook soll eine Schnittstelle bekommen, über die sich Funktionen
+  externer Programme und zusätzliche Funktionen einbinden lassen, ohne den
+  Kern zu ändern. Wer am Kern arbeitet, hält ihn dafür offen: Aktionen,
+  Menüband, Datenzugriff und Einstellungen bleiben an je einer Stelle
+  gebündelt, an der später ein Plugin ansetzen kann.
 - **Ein Open-Source-Projekt.** Deutsch ist die Ausgangssprache von
   Oberfläche, Kommentaren und Dokumentation; Englisch ist die Übersetzung.
   Bezeichner und Dateinamen sind englisch, damit jeder mitarbeiten kann.
