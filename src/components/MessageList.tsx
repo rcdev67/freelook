@@ -95,6 +95,9 @@ export function MessageList(props: {
     else groups.push({ label, rows: [row] });
   }
 
+  // Der Grund der Einträge wechselt über die ganze Liste hinweg, nicht je Gruppe neu.
+  let counter = 0;
+
   return (
     <div className="message-list">
       <div className="list-header">
@@ -132,6 +135,7 @@ export function MessageList(props: {
               </div>
             )}
             {group.rows.map((row) => {
+              const position = counter++;
               const { item } = row;
               const who = recipient ? item.to : item.from;
               const where = props.folderLabel(item);
@@ -139,7 +143,7 @@ export function MessageList(props: {
                 <div
                   key={item.id}
                   data-id={item.id}
-                  className={`message-row${item.seen ? '' : ' is-unread'}${props.selected.includes(item.id) ? ' is-selected' : ''}${row.depth ? ' is-child' : ''}`}
+                  className={`message-row${item.seen ? '' : ' is-unread'}${props.selected.includes(item.id) ? ' is-selected' : ''}${row.depth ? ' is-child' : ''}${position % 2 ? ' is-alt' : ''}`}
                   draggable
                   onDragStart={(e) => onDragStart(e, item)}
                   onClick={(e) => props.onSelect(item.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}

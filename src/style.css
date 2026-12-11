@@ -30,6 +30,9 @@
   --scroll: #c2c2c2;
   --scroll-hover: #8f8f8f;
   --titlebar: 40px;
+  --row-alt: #e9eff6;
+  --row-line: #b9c4d0;
+  --row-bar: #a9b4c0;
 }
 
 /* Dunkles Design. Der Inhalt einer Nachricht bleibt hell: Mails sind für weißen Grund gestaltet. */
@@ -39,6 +42,9 @@
   --brand-dark: #62abf5;
   --brand-light: #153a5c;
   --brand-faint: #132a40;
+  --row-alt: #353b43;
+  --row-line: #565e68;
+  --row-bar: #6b7480;
   --bg: #1f1f1f;
   --surface: #292929;
   --surface-alt: #242424;
@@ -212,20 +218,24 @@ input, textarea, select { font: inherit; color: inherit; }
 .list-note { padding: 24px 16px; text-align: center; color: var(--text-faint); }
 
 /* Jeder Eintrag ist durch eine deutliche Linie vom nächsten getrennt. Ungelesenes hebt sich dreifach ab:
-   farbiger Grund, Balken am linken Rand und fette Schrift; Gelesenes tritt mit grauer, normaler Schrift zurück. */
-.message-row { position: relative; padding: 9px 12px 10px 18px; border-bottom: 1px solid var(--line); }
+   farbiger Grund, Balken am linken Rand und fette Schrift; Gelesenes tritt mit normaler Schrift zurück.
+   Damit auch gelesene Einträge untereinander klar getrennt sind, wechselt ihr Grund von Zeile zu Zeile,
+   die Trennlinie ist kräftig und jeder Eintrag beginnt mit einem grauen Balken. */
+.message-row { position: relative; padding: 9px 12px 10px 18px; border-bottom: 1px solid var(--row-line); }
+.message-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--row-bar); }
+.message-row.is-alt { background: var(--row-alt); }
 .message-row.is-unread { background: var(--brand-faint); }
 .message-row:hover { background: var(--hover); }
 .message-row.is-unread:hover { background: var(--brand-light); }
 .message-row.is-selected, .message-row.is-selected:hover { background: var(--brand-light); box-shadow: inset 0 0 0 1px var(--brand); }
-.message-row.is-unread::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--brand); }
+.message-row.is-unread::before { background: var(--brand); }
 .row-line { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .row-sender { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .row-draft { color: var(--red); }
 .row-subject { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-date { flex: none; font-size: 12px; color: var(--text-soft); }
 .row-preview { color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; margin-top: 1px; }
-.message-row:not(.is-unread) .row-sender { color: var(--text-soft); }
+.message-row:not(.is-unread) .row-sender { color: var(--text); }
 .message-row:not(.is-unread) .row-subject { color: var(--text-soft); }
 .is-unread .row-sender { font-weight: 700; color: var(--text); }
 .is-unread .row-subject, .is-unread .row-date { font-weight: 700; color: var(--brand); }
