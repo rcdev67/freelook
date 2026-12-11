@@ -1,6 +1,6 @@
 {
   "name": "freelook",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Freier Mail-Client mit der Bedienung des klassischen Outlook, offen für alle Mailserver",
   "main": "dist-electron/main.js",
   "private": true,
@@ -12,6 +12,7 @@
     "check:i18n": "node tools/check-i18n.mjs",
     "test:update": "esbuild tools/test-update.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-electron/test-update.js --log-level=warning && node dist-electron/test-update.js",
     "test:transfer": "esbuild tools/test-transfer.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-electron/test-transfer.js --log-level=warning && node dist-electron/test-transfer.js",
+    "test:dav": "esbuild tools/test-dav.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-electron/test-dav.js --log-level=warning && node dist-electron/test-dav.js",
     "test:imap": "esbuild tools/test-imap.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist-electron/test-imap.js --log-level=warning && node dist-electron/test-imap.js",
     "build:ui": "vite build",
     "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --packages=external --outdir=dist-electron",
@@ -20,6 +21,8 @@
     "package": "node tools/package.mjs"
   },
   "dependencies": {
+    "fast-xml-parser": "^5.12.1",
+    "ical.js": "^2.2.1",
     "imapflow": "^2.12.2",
     "mailparser": "^3.15.1",
     "nodemailer": "^10.6.2",

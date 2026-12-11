@@ -128,6 +128,8 @@ export interface Draft {
   requestReceipt?: boolean;
   /** Ein vorhandener Entwurf, den diese Nachricht ersetzt. */
   draftId?: string;
+  /** Ein Kalenderteil: Einladung, Absage oder Antwort auf eine Besprechungsanfrage (iMIP). */
+  calendar?: { method: 'REQUEST' | 'CANCEL' | 'REPLY'; ics: string };
   /** Die Nachricht, auf die geantwortet bzw. die weitergeleitet wurde. */
   answeredId?: string;
   forwardedId?: string;
@@ -267,6 +269,31 @@ export interface Backend {
   openAccountsFile(): Promise<{ token: string; name: string } | null>;
   /** Legt die Konten und Einstellungen aus der gewählten Exportdatei an. */
   importAccounts(token: string, password: string): Promise<TransferSummary>;
+  /** Sucht zur Adresse eines Kontos den Server für Kalender und Kontakte; leer, wenn sich keiner findet. */
+  davSuggest(accountId: string): Promise<{ url: string; contactsUrl: string; username: string }>;
+  /** Verbindet ein Konto mit seinem Server für Kalender und Kontakte und prüft die Anmeldung. */
+  davConnect(accountId: string, settings: DavSettings): Promise<DavInfo>;
+  davDisconnect(accountId: string): Promise<void>;
+  /** Die Verbindungen aller Konten. */
+  davAccounts(): Promise<DavInfo[]>;
+  /** Liest alle Kalender und Adressbücher eines Kontos vom Server. */
+  davSync(accountId: string): Promise<DavSnapshot>;
+  /** Legt einen Termin auf dem Server an oder ändert ihn; liefert ihn, wie er dort jetzt steht. */
+  davSaveEvent(accountId: string, event: CalEvent): Promise<CalEvent>;
+  davDeleteEvent(accountId: string, event: CalEvent): Promise<void>;
+  davSaveContact(accountId: string, contact: Contact): Promise<Contact>;
+  davDeleteContact(accountId: string, contact: Contact): Promise<void>;
+  /** Liest eine Besprechungsanfrage aus der Anlage einer Nachricht; null, wenn es keine ist. */
+  readInvite(accountId: string, blobId: string): Promise<Invite | null>;
+  /**
+   * Beantwortet eine Besprechungsanfrage: schickt dem Einladenden die Antwort und trägt den Termin in den
+   * gewählten Kalender ein (calendarId) oder liefert ihn für den lokalen Kalender zurück (calendarId null).
+   */
+  answerInvite(accountId: string, blobId: string, answer: InviteAnswer, calendarId: string | null): Promise<CalEvent | null>;
+  /** Vermerkt die Antwort eines Teilnehmers in einem eigenen Termin; liefert die Teilnehmerliste danach. */
+  applyInviteReply(accountId: string, blobId: string, event: CalEvent): Promise<Attendee[] | null>;
+  /** Schickt den Teilnehmern eines Termins die Einladung (REQUEST) oder die Absage (CANCEL). */
+  sendMeeting(accountId: string, event: CalEvent, method: 'REQUEST' | 'CANCEL'): Promise<void>;
   /** Die laufende Version des Programms. */
   version(): Promise<string>;
   /** Sucht nach einer neueren Fassung; null, wenn es keine gibt. */
@@ -284,6 +311,13 @@ export interface Backend {
 // Lokale Daten der Module Kalender, Personen und Aufgaben. Der Abgleich mit
 // dem Server (JMAP für Kalender und Kontakte) ist eine spätere Stufe.
 
+/** Ein Teilnehmer einer Besprechung mit seiner Antwort. */
+export interface Attendee {
+  name?: string;
+  email: string;
+  status: 'needs-action' | 'accepted' | 'tentative' | 'declined';
+}
+
 export interface CalEvent {
   id: string;
   title: string;
@@ -293,7 +327,77 @@ export interface CalEvent {
   location: string;
   notes: string;
   category: string;
+  /** Der Kalender auf dem Server, in dem der Termin liegt. Fehlt die Angabe, liegt er nur auf diesem Rechner. */
+  calendarId?: string;
+  /** Adresse und Fassung des Termins auf dem Server. */
+  href?: string;
+  etag?: string;
+  /** Kennung, unter der alle Beteiligten den Termin führen (UID). */
+  uid?: string;
+  /** Zählt mit jeder Änderung hoch, die die Teilnehmer erfahren müssen. */
+  sequence?: number;
+  /** Ein Vorkommen einer Serie. Serien lassen sich anzeigen und löschen, aber noch nicht ändern. */
+  recurring?: boolean;
+  /** Wer zur Besprechung einlädt; fehlt bei gewöhnlichen Terminen. */
+  organizer?: Address;
+  attendees?: Attendee[];
 }
+
+/** Ein Kalender oder Adressbuch auf einem Server (CalDAV, CardDAV). */
+export interface DavCollection {
+  id: string;
+  accountId: string;
+  kind: 'calendar' | 'contacts';
+  name: string;
+  /** Farbe des Kalenders, wenn der Server eine nennt. */
+  color?: string;
+  readOnly: boolean;
+}
+
+/** Wie ein Konto mit seinem Server für Kalender und Kontakte verbunden ist. */
+export interface DavInfo {
+  accountId: string;
+  url: string;
+  contactsUrl: string;
+  username: string;
+  /** Wird das Kennwort des Mailkontos benutzt? */
+  mailPassword: boolean;
+}
+
+export interface DavSettings {
+  url: string;
+  /** Eigene Adresse für die Kontakte, wenn der Anbieter sie getrennt führt. */
+  contactsUrl?: string;
+  username: string;
+  /** null: das Kennwort des Mailkontos. */
+  password: string | null;
+}
+
+/** Der Stand eines Kontos auf dem Server: seine Kalender und Adressbücher mit allem, was darin liegt. */
+export interface DavSnapshot {
+  collections: DavCollection[];
+  events: CalEvent[];
+  contacts: Contact[];
+  /** Kalender oder Adressbücher, die sich nicht lesen ließen, mit der Meldung. */
+  errors: string[];
+}
+
+/** Eine Besprechungsanfrage, Absage oder Antwort aus einer Nachricht. */
+export interface Invite {
+  method: 'REQUEST' | 'CANCEL' | 'REPLY' | 'OTHER';
+  uid: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string;
+  notes: string;
+  recurring: boolean;
+  organizer?: Address;
+  attendees: Attendee[];
+}
+
+export type InviteAnswer = 'accepted' | 'tentative' | 'declined';
 
 export interface Contact {
   id: string;
@@ -302,6 +406,10 @@ export interface Contact {
   phone: string;
   company: string;
   notes: string;
+  /** Das Adressbuch auf dem Server, in dem der Kontakt liegt. Fehlt die Angabe, liegt er nur auf diesem Rechner. */
+  bookId?: string;
+  href?: string;
+  etag?: string;
 }
 
 export interface Task {

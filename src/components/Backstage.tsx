@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AccountInfo } from '../backend/types';
+import type { AccountInfo, DavInfo } from '../backend/types';
 import { lang, LANGUAGES, setLanguage, t, type Lang } from '../i18n';
 import { Icon } from '../icons';
 import { EMPTY_SIGNATURE, type Settings, type Signature } from '../settings';
@@ -46,6 +46,10 @@ export function Backstage(props: {
   onRemoveAccount: (account: AccountInfo) => void;
   /** Öffnet den Export oder Import aller Konten. */
   onTransfer: (mode: 'export' | 'import') => void;
+  /** Die Konten, die mit einem Server für Kalender und Kontakte verbunden sind. */
+  davInfos: DavInfo[];
+  /** Öffnet den Dialog, der ein Konto mit seinem Server für Kalender und Kontakte verbindet. */
+  onDav: (accountId: string) => void;
 }) {
   const { settings } = props;
   const [page, setPage] = useState<Page>(props.page);
@@ -77,6 +81,11 @@ export function Backstage(props: {
                     {account.demo ? t('Beispieldaten, nichts davon wird gespeichert') : `${account.protocol === 'imap' ? 'IMAP/SMTP' : 'JMAP'} · ${account.serverUrl.replace(/^https?:\/\//, '')}`}
                   </div>
                 </div>
+                {!account.demo && (
+                  <button className="button" onClick={() => props.onDav(account.id)} title={props.davInfos.find((d) => d.accountId === account.id)?.url}>
+                    <Icon name="calendar" size={14} /> {props.davInfos.some((d) => d.accountId === account.id) ? t('Kalender und Kontakte: verbunden') : t('Kalender und Kontakte verbinden')}
+                  </button>
+                )}
                 {!account.demo && <button className="button" onClick={() => props.onImport(account.id)}><Icon name="download" size={14} /> {t('Alte Mails importieren')}</button>}
                 {!account.demo && <button className="button" onClick={() => props.onRemoveAccount(account)}>{t('Konto entfernen')}</button>}
               </div>

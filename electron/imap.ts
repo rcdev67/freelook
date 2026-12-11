@@ -635,6 +635,8 @@ export class ImapClient implements MailClient {
       references: draft.references?.map((r) => `<${r}>`),
       priority: draft.importance === 'high' ? 'high' : draft.importance === 'low' ? 'low' : undefined,
       headers: draft.requestReceipt ? { 'Disposition-Notification-To': this.email } : undefined,
+      // Einladung, Absage oder Antwort zu einer Besprechung: als eigener Teil neben dem Text, so erkennen ihn die Kalenderprogramme.
+      icalEvent: draft.calendar ? { method: draft.calendar.method, content: draft.calendar.ics } : undefined,
     }).compile();
     (mail as unknown as { keepBcc: boolean }).keepBcc = keepBcc;
     return mail.build();

@@ -21,7 +21,7 @@ version 3. Contributions, ideas and help are welcome.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.7.1)
+## Status (version 0.8.0)
 
 **Available:**
 
@@ -89,8 +89,30 @@ Outlook is a trademark of Microsoft Corporation.
 - **For everyday use:** installer for Windows, a notification for new mail,
   and a log of error messages (Help → Show Log) that contains neither
   passwords nor messages.
-- Calendar (day, work week, week, month), people and tasks – so far stored
-  **only locally on this computer**.
+- **Syncing calendar and contacts with the server** (CalDAV, CardDAV):
+  File → Info → “Connect calendar and contacts” connects an account to the
+  server that keeps its appointments and addresses – many mail providers
+  offer this, as do Nextcloud and self-hosted mail servers. Usually the name
+  of the server is enough; FreeLook finds the exact place itself. After that
+  the calendars and address books of the server appear next to the local
+  ones. New appointments and contacts can be created, changed and deleted
+  there; what another device changes arrives on start, every five minutes
+  and with Send/Receive (F9). What FreeLook does not know about an entry
+  (reminders, further addresses, photo) is kept when changing it, and a
+  change made elsewhere is never overwritten unnoticed. Recurring
+  appointments are shown and can be deleted as a whole, but cannot be created
+  or changed yet. The password only travels over https.
+- **Meetings:** if an appointment has attendees, FreeLook sends the
+  invitation when saving, the new version on a change and the cancellation
+  on deleting – as a mail with a calendar part, as Outlook, Thunderbird and
+  others understand it. When a meeting request arrives, the reading pane
+  shows it with “Accept”, “Tentative” and “Decline”; the answer goes to the
+  organizer, the appointment into the calendar. Replies of attendees can be
+  recorded in your own appointment with one click. This also works without a
+  calendar on a server.
+- Calendar (day, work week, week, month) and people also exist without a
+  server, then **only locally on this computer**; tasks are always local so
+  far.
 - Interface in German and English, switchable under File → General. On first
   start the language of the system applies.
 
@@ -106,20 +128,27 @@ Outlook is a trademark of Microsoft Corporation.
   against a real server.
 - **Outlook.com and Microsoft 365** have switched off sign-in with a password;
   these accounts will only work with OAuth.
+- **Calendar, contacts and meetings** run with `npm run test:dav` against a
+  server in the same process and have additionally been tried by hand against
+  Radicale 3.9, including invitation, reply and cancellation in the running
+  program. They have not yet run against the server of a real provider; the
+  suggested addresses for mailbox.org, Posteo, GMX, WEB.DE, iCloud and
+  Fastmail are taken from their instructions and not tried. Google calendars
+  require OAuth and therefore do not work yet.
 
 **Still missing** (planned in this order):
 
 1. Testing against real mailboxes (IMAP providers, JMAP servers)
-2. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
-   JMAP where a server offers it)
+2. Creating and changing recurring appointments, reminders for appointments,
+   syncing tasks with the server
 3. Migration help for appointments and contacts (from Outlook data file, ICS,
-   vCard)
+   vCard), also to bring local entries onto the server
 4. Encryption and signing (OpenPGP, S/MIME)
 5. Full offline storage: all folders without a connection, plus writing,
    moving and deleting that is caught up on the next connection (reading
    already works, see above)
 6. Rules and out-of-office reply on the server (Sieve), preview for Office
-   files, messages in windows of their own, meeting requests
+   files, messages in windows of their own
 7. Sign-in over OAuth for IMAP, as a bridge during a migration (not a must)
 8. A plugin interface that makes it easy to integrate functions of other
    programs and additional functions
@@ -220,6 +249,8 @@ npm did not run Electron’s install script. In that case run
 | `electron/files.ts` | Reads export files of other mail programs: Outlook (.pst), mbox, .eml |
 | `electron/import.ts` | Loads the folders of an export file into an account |
 | `electron/cache.ts` | Cache on disk so that what was loaded stays readable without a connection |
+| `electron/dav.ts` | Calendar and contacts on the server: sign-in, finding the place, reading, writing (CalDAV, CardDAV) |
+| `electron/ical.ts` | Reading and writing appointments, meeting requests and contact cards (iCalendar, vCard) |
 | `electron/transfer.ts` | Export and import of accounts: encryption of the file, merging on import |
 | `electron/discover.ts` | Works out the servers from the email address |
 | `electron/preload.ts` | The only bridge between interface and main process |
@@ -241,6 +272,7 @@ npm did not run Electron’s install script. In that case run
 | `tools/make-icon.py` | Generates the program icon in `build/` |
 | `electron/update.ts` | Checks for a newer version and installs it |
 | `tools/test-update.ts` | Tests how the update check is evaluated (`npm run test:update`) |
+| `tools/test-dav.ts` | Tests calendar, contacts and meetings against a test server (`npm run test:dav`) |
 | `tools/test-transfer.ts` | Tests export/import of accounts and the cache (`npm run test:transfer`) |
 | `tools/test-imap.ts` | Tests the IMAP/SMTP connection against test servers (`npm run test:imap`) |
 
@@ -319,6 +351,14 @@ Made on 30 November 2026.
   of almost all mailboxes; JMAP is added where a server offers it and then
   takes precedence because it can do more. For IMAP and SMTP it uses imapflow,
   nodemailer and mailparser instead of code of our own.
+- **Calendar and contacts over CalDAV and CardDAV** (decision of
+  11 December 2026). These are the open ways that almost every provider and
+  every self-hosted server speaks. Reading and writing is done with ical.js
+  and fast-xml-parser. FreeLook sends invitations itself by mail and asks the
+  server not to do so as well; otherwise every attendee would get two. Sign-in
+  only travels over https and follows no redirect to a foreign server. Entries
+  are only written together with their version number, so that a change from
+  another device is not lost.
 - **Easy to set up.** An address and a password should be enough; everything
   else the program works out or explains in the dialog.
 - **FreeLook never opens attachments**, it only shows them (pictures, text)

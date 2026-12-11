@@ -3,6 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DiskCache, isConnectionError } from './cache';
+import { checkUrl, DavClient, normalizeDavUrl, suggestDav } from './dav';
+import { applyReply, buildContact, buildEvent, buildReply, defaultWindow, forMail, inviteForCalendar, parseContact, parseEvents, parseInvite, uidOf } from './ical';
 import type { MailClient } from './client';
 import { discover } from './discover';
 import { setLang, t } from './i18n';
@@ -12,12 +14,26 @@ import { runImport, type ImportSource } from './import';
 import { JmapClient, normalizeUrl } from './jmap';
 import { exportableData, mergeBundle, seal, unseal, type Bundle, type ExportedAccount } from './transfer';
 import { checkUpdate, downloadAndRun, REPOSITORY } from './update';
+import type { Attendee, CalEvent, Contact, DavCollection, DavInfo, DavSettings, DavSnapshot, InviteAnswer } from '../src/backend/types';
 import type { AccountInfo, Attachment, Draft, Folder, ImportRequest, ListOptions, ListResult, MessageFull, NewAccount, ServerSettings, TransferSummary, UpdateInfo } from '../src/backend/types';
 
 interface StoredAccount extends AccountInfo {
   settings: ServerSettings;
   /** Kennwort, mit dem Schlüsselspeicher des Betriebssystems verschlüsselt (Base64). */
   secret: string | null;
+  /** Der Server für Kalender und Kontakte, wenn das Konto mit einem verbunden ist. */
+  dav?: StoredDav;
+}
+
+interface StoredDav {
+  url: string;
+  contactsUrl: string;
+  username: string;
+  /** Eigenes Kennwort, verschlüsselt wie das des Mailkontos; null: das Kennwort des Mailkontos gilt auch hier. */
+  secret: string | null;
+  /** Wo die Kalender und Adressbücher liegen; beim Verbinden ermittelt. Leer, wenn der Server das eine oder andere nicht anbietet. */
+  calendarHome: string;
+  contactsHome: string;
 }
 
 let win: BrowserWindow | null = null;
@@ -151,7 +167,7 @@ const loadAccounts = (): StoredAccount[] =>
     protocol: a.protocol || 'jmap',
     settings: a.settings || { protocol: 'jmap', username: a.username, jmapUrl: a.serverUrl },
   }));
-const publicInfo = ({ secret: _secret, settings: _settings, ...info }: StoredAccount): AccountInfo => info;
+const publicInfo = ({ secret: _secret, settings: _settings, dav: _dav, ...info }: StoredAccount): AccountInfo => info;
 
 function createClient(settings: ServerSettings, password: string, email: string, name: string): MailClient {
   if (settings.protocol === 'imap') {
@@ -216,6 +232,150 @@ function client(accountId: string): MailClient {
   return created;
 }
 
+// ---- Kalender und Kontakte auf dem Server (CalDAV, CardDAV) -----------------
+
+const accountOf = (accountId: string): StoredAccount => {
+  const account = loadAccounts().find((a) => a.id === accountId);
+  if (!account) throw new Error(t('Dieses Konto gibt es nicht mehr.'));
+  return account;
+};
+
+/** Kennwörter für Kalender und Kontakte, die sich nicht verschlüsselt ablegen lassen; sie gelten bis zum Beenden. */
+const davSessionPasswords = new Map<string, string>();
+
+function davPassword(account: StoredAccount): string {
+  const fromSession = davSessionPasswords.get(account.id);
+  if (fromSession) return fromSession;
+  if (account.dav?.secret && safeStorage.isEncryptionAvailable()) return safeStorage.decryptString(Buffer.from(account.dav.secret, 'base64'));
+  return passwordOf(account);
+}
+
+function dav(accountId: string): { account: StoredAccount; settings: StoredDav; client: DavClient } {
+  const account = accountOf(accountId);
+  if (!account.dav) throw new Error(t('Das Konto {email} ist noch nicht mit einem Server für Kalender und Kontakte verbunden.', { email: account.email }));
+  return { account, settings: account.dav, client: new DavClient(account.dav.username, davPassword(account)) };
+}
+
+const davInfo = (account: StoredAccount): DavInfo => ({
+  accountId: account.id,
+  url: account.dav!.url,
+  contactsUrl: account.dav!.contactsUrl,
+  username: account.dav!.username,
+  mailPassword: !account.dav!.secret && !davSessionPasswords.has(account.id),
+});
+
+/** Die Kennung eines Kalenders oder Adressbuchs besteht aus dem Konto und seiner Adresse auf dem Server. */
+const collectionId = (accountId: string, url: string) => `${accountId}\n${url}`;
+
+/**
+ * Die Adresse zu einer Kennung. Geprüft wird, dass sie auf dem Server des Kontos
+ * liegt: Die Kennung kommt aus der Oberfläche zurück, und dorthin, wohin sie
+ * zeigt, geht das Kennwort.
+ */
+function collectionUrl(accountId: string, settings: StoredDav, id: string | undefined): string {
+  const [owner, url] = String(id || '').split('\n');
+  const allowed = [settings.calendarHome, settings.contactsHome, settings.url, settings.contactsUrl].filter(Boolean).map((u) => new URL(u).origin);
+  if (owner !== accountId || !url || !allowed.includes(checkUrl(url).origin)) throw new Error(t('Dieser Kalender oder dieses Adressbuch gehört nicht zu dem Konto.'));
+  return url;
+}
+
+function itemUrl(accountId: string, settings: StoredDav, id: string | undefined, href: string | undefined): string {
+  const folder = collectionUrl(accountId, settings, id);
+  if (!href || checkUrl(href).origin !== new URL(folder).origin) throw new Error(t('Der Eintrag gehört nicht zu diesem Kalender oder Adressbuch.'));
+  return href;
+}
+
+/** Was beim letzten Lesen in einem Kalender oder Adressbuch lag. Solange der Server keinen neuen Stand meldet, wird nicht neu geladen. */
+const davMemo = new Map<string, { ctag: string; events: CalEvent[]; contacts: Contact[] }>();
+
+async function davSnapshot(accountId: string): Promise<DavSnapshot> {
+  const { settings, client: davClient } = dav(accountId);
+  const snapshot: DavSnapshot = { collections: [], events: [], contacts: [], errors: [] };
+  const window = defaultWindow();
+  for (const kind of ['calendar', 'contacts'] as const) {
+    const home = kind === 'calendar' ? settings.calendarHome : settings.contactsHome;
+    if (!home) continue;
+    const folders = await davClient.folders(home, kind === 'calendar' ? 'caldav' : 'carddav');
+    for (const folder of folders) {
+      const id = collectionId(accountId, folder.url);
+      const collection: DavCollection = { id, accountId, kind, name: folder.name, color: folder.color, readOnly: folder.readOnly };
+      snapshot.collections.push(collection);
+      try {
+        let memo = davMemo.get(id);
+        if (!memo || !folder.ctag || memo.ctag !== folder.ctag) {
+          memo = { ctag: folder.ctag, events: [], contacts: [] };
+          if (kind === 'calendar') {
+            for (const item of await davClient.events(folder.url, window.from, window.to)) {
+              try {
+                memo.events.push(...parseEvents(item.data, { calendarId: id, href: item.href, etag: item.etag }, window));
+              } catch (err) {
+                // Ein einzelner Termin, den FreeLook nicht versteht, darf den Rest des Kalenders nicht ausblenden.
+                log(`Kalender ${folder.name}: Termin nicht lesbar (${(err as Error).message})`);
+              }
+            }
+          } else {
+            for (const item of await davClient.cards(folder.url)) {
+              const contact = parseContact(item.data, { bookId: id, href: item.href, etag: item.etag });
+              if (contact) memo.contacts.push(contact);
+            }
+          }
+          davMemo.set(id, memo);
+        }
+        snapshot.events.push(...memo.events);
+        snapshot.contacts.push(...memo.contacts);
+      } catch (err) {
+        snapshot.errors.push(`${folder.name}: ${(err as Error).message}`);
+      }
+    }
+  }
+  return snapshot;
+}
+
+/** Schreibt einen Termin in einen Kalender des Servers und liefert ihn, wie er danach dort steht. */
+async function putEvent(accountId: string, calendarId: string, href: string | null, build: (existing?: string) => string): Promise<CalEvent> {
+  const { settings, client: davClient } = dav(accountId);
+  const folder = collectionUrl(accountId, settings, calendarId);
+  let target: string;
+  if (href) {
+    target = itemUrl(accountId, settings, calendarId, href);
+    const existing = await davClient.get(target);
+    await davClient.put(target, build(existing.data), 'text/calendar; charset=utf-8', existing.etag || null);
+  } else {
+    const ics = build();
+    target = new URL(encodeURIComponent(uidOf(ics) || randomUUID()) + '.ics', folder).href;
+    await davClient.put(target, ics, 'text/calendar; charset=utf-8', null);
+  }
+  davMemo.delete(calendarId);
+  // Noch einmal lesen: Mancher Server ergänzt oder ändert beim Speichern, und nur er kennt die neue Fassung.
+  const stored = await davClient.get(target);
+  const events = parseEvents(stored.data, { calendarId, href: target, etag: stored.etag });
+  if (!events.length) throw new Error(t('Der Termin wurde gespeichert, liegt aber außerhalb des angezeigten Zeitraums.'));
+  return events[0];
+}
+
+const me = (account: StoredAccount) => ({ name: account.name, email: account.email });
+
+const when = (event: { start: string; end: string; allDay: boolean }): string => {
+  const start = new Date(event.start);
+  const end = new Date(event.end);
+  const day = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (event.allDay) return day(start) === day(end) ? day(start) : `${day(start)} – ${day(end)}`;
+  return day(start) === day(end) ? `${day(start)}, ${time(start)} – ${time(end)}` : `${day(start)}, ${time(start)} – ${day(end)}, ${time(end)}`;
+};
+
+const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Der Text einer Mail zu einer Besprechung: für alle lesbar, deren Programm den Kalenderteil nicht auswertet. */
+function meetingBody(lead: string, event: { title: string; start: string; end: string; allDay: boolean; location: string; notes?: string }): { text: string; html: string } {
+  const lines = [lead, '', `${t('Betreff')}: ${event.title || t('(Kein Betreff)')}`, `${t('Wann')}: ${when(event)}`];
+  if (event.location) lines.push(`${t('Ort')}: ${event.location}`);
+  if (event.notes) lines.push('', event.notes);
+  return { text: lines.join('\n'), html: lines.map((line) => (line ? `<p>${escapeText(line).replace(/\n/g, '<br>')}</p>` : '')).join('') };
+}
+
+const emptyDraft = { cc: [], bcc: [], attachments: [] };
+
 // Alles, was die Oberfläche aufrufen darf. Die Namen entsprechen der
 // Schnittstelle Backend in src/backend/types.ts.
 const api: Record<string, (...args: any[]) => Promise<unknown>> = {
@@ -278,6 +438,8 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     clients.get(accountId)?.close();
     clients.delete(accountId);
     sessionPasswords.delete(accountId);
+    davSessionPasswords.delete(accountId);
+    for (const key of [...davMemo.keys()]) if (key.startsWith(accountId + '\n')) davMemo.delete(key);
     offlineSince.delete(accountId);
     cache.drop(accountId);
   },
@@ -502,14 +664,26 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     if (!win) return null;
     const accounts = loadAccounts();
     if (!accounts.length) throw new Error(t('Es gibt noch kein Konto, das sich exportieren ließe.'));
-    const exported: ExportedAccount[] = accounts.map(({ secret: _secret, ...rest }) => {
+    const exported: ExportedAccount[] = accounts.map(({ secret: _secret, dav: davSettings, ...rest }) => {
       let plain: string | null = null;
       try {
         plain = passwordOf({ ...rest, secret: _secret });
       } catch {
         /* Ohne gespeichertes Kennwort wandert das Konto ohne Kennwort in die Datei. */
       }
-      return { ...rest, password: plain };
+      // Auch das eigene Kennwort für Kalender und Kontakte ist an diesen Rechner gebunden und geht im Klartext in die verschlüsselte Datei.
+      let davExport: Record<string, unknown> | undefined;
+      if (davSettings) {
+        const { secret: davSecret, ...davRest } = davSettings;
+        let davPlain: string | null = null;
+        try {
+          if (davSecret || davSessionPasswords.has(rest.id)) davPlain = davPassword({ ...rest, secret: _secret, dav: davSettings });
+        } catch {
+          /* Dann gilt auf dem anderen Rechner das Kennwort des Mailkontos. */
+        }
+        davExport = { ...davRest, password: davPlain };
+      }
+      return { ...rest, password: plain, ...(davExport ? { dav: davExport } : {}) };
     });
     const bundle: Bundle = {
       created: new Date().toISOString(),
@@ -555,16 +729,225 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     const plan = mergeBundle(existing, readJson<Record<string, unknown>>('daten.json', {}), bundle);
     const canEncrypt = safeStorage.isEncryptionAvailable();
     let withoutPassword = 0;
-    const added: StoredAccount[] = plan.add.map(({ password: plain, ...rest }) => {
+    const added: StoredAccount[] = plan.add.map(({ password: plain, dav: davImported, ...rest }) => {
       if (!plain) withoutPassword++;
       else if (!canEncrypt) sessionPasswords.set(rest.id, plain);
-      return { ...(rest as unknown as AccountInfo & { settings: ServerSettings }), secret: plain && canEncrypt ? safeStorage.encryptString(plain).toString('base64') : null };
+      let davStored: StoredDav | undefined;
+      if (davImported && typeof davImported === 'object') {
+        const { password: davPlain, ...davRest } = davImported as Omit<StoredDav, 'secret'> & { password: string | null };
+        if (davPlain && !canEncrypt) davSessionPasswords.set(rest.id, davPlain);
+        davStored = { ...davRest, secret: davPlain && canEncrypt ? safeStorage.encryptString(davPlain).toString('base64') : null };
+      }
+      return {
+        ...(rest as unknown as AccountInfo & { settings: ServerSettings }),
+        secret: plain && canEncrypt ? safeStorage.encryptString(plain).toString('base64') : null,
+        ...(davStored ? { dav: davStored } : {}),
+      };
     });
     writeJson('konten.json', [...existing, ...added]);
     writeJson('daten.json', plan.data);
     transferFiles.delete(token);
     log(`Konten importiert: ${added.length} angelegt, ${plan.skipped.length} schon vorhanden`);
     return { added: added.map((a) => a.email), skipped: plan.skipped, dataReplaced: plan.dataReplaced, withoutPassword };
+  },
+
+  async davSuggest(accountId: string) {
+    const account = accountOf(accountId);
+    return { ...(await suggestDav(account.email)), username: account.username || account.email };
+  },
+
+  /** Prüft die Anmeldung, sucht Kalender und Adressbücher und merkt sich die Verbindung beim Konto. */
+  async davConnect(accountId: string, input: DavSettings): Promise<DavInfo> {
+    const account = accountOf(accountId);
+    const url = normalizeDavUrl(input.url);
+    const contactsUrl = normalizeDavUrl(input.contactsUrl || '');
+    if (!url && !contactsUrl) throw new Error(t('Bitte die Adresse des Servers für Kalender und Kontakte eintragen.'));
+    // Vorab prüfen, damit eine unverschlüsselte Adresse eine klare Meldung gibt und nicht als „nichts gefunden“ endet.
+    if (url) checkUrl(url);
+    if (contactsUrl) checkUrl(contactsUrl);
+    const username = input.username.trim() || account.username;
+    const password = input.password || passwordOf(account);
+    const probe = new DavClient(username, password);
+    let calendarHome = '';
+    let contactsHome = '';
+    let calendarError: Error | null = null;
+    if (url) {
+      try {
+        calendarHome = await probe.home(url, 'caldav');
+      } catch (err) {
+        calendarError = err as Error;
+      }
+    }
+    try {
+      contactsHome = await probe.home(contactsUrl || url, 'carddav');
+    } catch (err) {
+      // Ein Server nur für Kalender oder nur für Kontakte ist in Ordnung; scheitert beides, stimmt etwas nicht.
+      if (!calendarHome) throw calendarError || err;
+    }
+    const canEncrypt = safeStorage.isEncryptionAvailable();
+    const stored: StoredDav = {
+      url,
+      contactsUrl,
+      username,
+      secret: input.password && canEncrypt ? safeStorage.encryptString(input.password).toString('base64') : null,
+      calendarHome,
+      contactsHome,
+    };
+    if (input.password && !canEncrypt) davSessionPasswords.set(accountId, input.password);
+    else davSessionPasswords.delete(accountId);
+    writeJson('konten.json', loadAccounts().map((a) => (a.id === accountId ? { ...a, dav: stored } : a)));
+    log(`Kalender und Kontakte verbunden: ${account.email} (Kalender ${calendarHome ? 'ja' : 'nein'}, Kontakte ${contactsHome ? 'ja' : 'nein'})`);
+    return davInfo({ ...account, dav: stored });
+  },
+
+  async davDisconnect(accountId: string) {
+    writeJson('konten.json', loadAccounts().map(({ dav: _dav, ...rest }) => (rest.id === accountId ? rest : { ...rest, ...(_dav ? { dav: _dav } : {}) })));
+    davSessionPasswords.delete(accountId);
+    for (const key of [...davMemo.keys()]) if (key.startsWith(accountId + '\n')) davMemo.delete(key);
+  },
+
+  async davAccounts() {
+    return loadAccounts().filter((a) => a.dav).map(davInfo);
+  },
+
+  davSync: async (accountId: string) => davSnapshot(accountId),
+
+  async davSaveEvent(accountId: string, event: CalEvent) {
+    if (event.recurring) throw new Error(t('Serientermine lassen sich in FreeLook noch nicht ändern.'));
+    const account = accountOf(accountId);
+    const withOrganizer: CalEvent = event.attendees?.length ? { ...event, organizer: event.organizer || me(account) } : event;
+    return putEvent(accountId, event.calendarId || '', event.href || null, (existing) => buildEvent(withOrganizer, existing));
+  },
+
+  async davDeleteEvent(accountId: string, event: CalEvent) {
+    const { settings, client: davClient } = dav(accountId);
+    // Ohne Prüfung der Fassung: Löschen soll auch gelingen, wenn der Termin inzwischen anderswo geändert wurde.
+    await davClient.remove(itemUrl(accountId, settings, event.calendarId, event.href), null);
+    davMemo.delete(event.calendarId || '');
+  },
+
+  async davSaveContact(accountId: string, contact: Contact) {
+    const { settings, client: davClient } = dav(accountId);
+    const bookId = contact.bookId || '';
+    const folder = collectionUrl(accountId, settings, bookId);
+    let target: string;
+    if (contact.href) {
+      target = itemUrl(accountId, settings, bookId, contact.href);
+      const existing = await davClient.get(target);
+      await davClient.put(target, buildContact(contact, existing.data), 'text/vcard; charset=utf-8', existing.etag || null);
+    } else {
+      target = new URL(`${randomUUID()}.vcf`, folder).href;
+      await davClient.put(target, buildContact(contact), 'text/vcard; charset=utf-8', null);
+    }
+    davMemo.delete(bookId);
+    const stored = await davClient.get(target);
+    const saved = parseContact(stored.data, { bookId, href: target, etag: stored.etag });
+    if (!saved) throw new Error(t('Der Server hat den Kontakt in einer Form zurückgegeben, die FreeLook nicht lesen kann.'));
+    return saved;
+  },
+
+  async davDeleteContact(accountId: string, contact: Contact) {
+    const { settings, client: davClient } = dav(accountId);
+    await davClient.remove(itemUrl(accountId, settings, contact.bookId, contact.href), null);
+    davMemo.delete(contact.bookId || '');
+  },
+
+  async readInvite(accountId: string, blobId: string) {
+    const data = await client(accountId).download(blobId, 'invite.ics', 'text/calendar');
+    return data.length > 2_000_000 ? null : parseInvite(data.toString('utf8'));
+  },
+
+  /**
+   * Beantwortet eine Besprechungsanfrage. Erst geht die Antwort an den
+   * Einladenden, dann kommt der Termin in den Kalender (oder verschwindet bei
+   * einer Absage daraus). Scheitert der zweite Schritt, weiß der Einladende
+   * trotzdem Bescheid.
+   */
+  async answerInvite(accountId: string, blobId: string, answer: InviteAnswer, calendarId: string | null): Promise<CalEvent | null> {
+    const account = accountOf(accountId);
+    const ics = (await client(accountId).download(blobId, 'invite.ics', 'text/calendar')).toString('utf8');
+    const invite = parseInvite(ics);
+    if (!invite || invite.method !== 'REQUEST') throw new Error(t('Diese Nachricht enthält keine Besprechungsanfrage, die sich beantworten ließe.'));
+    if (!invite.organizer) throw new Error(t('In der Besprechungsanfrage steht nicht, wer einlädt; eine Antwort lässt sich deshalb nicht zustellen.'));
+    const lead = answer === 'accepted' ? t('{name} hat zugesagt.', { name: account.name || account.email })
+      : answer === 'tentative' ? t('{name} hat mit Vorbehalt zugesagt.', { name: account.name || account.email })
+        : t('{name} hat abgesagt.', { name: account.name || account.email });
+    const prefix = answer === 'accepted' ? t('Zugesagt') : answer === 'tentative' ? t('Mit Vorbehalt') : t('Abgesagt');
+    await client(accountId).send({
+      ...emptyDraft,
+      to: [invite.organizer],
+      subject: `${prefix}: ${invite.title}`,
+      ...meetingBody(lead, invite),
+      calendar: { method: 'REPLY', ics: buildReply(ics, me(account), answer) },
+    });
+    const uid = invite.uid || uidOf(ics);
+    if (calendarId) {
+      const { settings, client: davClient } = dav(accountId);
+      const target = new URL(encodeURIComponent(uid) + '.ics', collectionUrl(accountId, settings, calendarId)).href;
+      const existing = await davClient.get(target).catch(() => null);
+      davMemo.delete(calendarId);
+      if (answer === 'declined') {
+        if (existing) await davClient.remove(target, null);
+        return null;
+      }
+      await davClient.put(target, inviteForCalendar(ics, account.email, answer), 'text/calendar; charset=utf-8', existing ? existing.etag || null : null).catch(async (err) => {
+        // Liegt der Termin schon da und der Server nennt keine Fassung, wird er ersetzt.
+        if (!existing) throw err;
+        await davClient.remove(target, null);
+        await davClient.put(target, inviteForCalendar(ics, account.email, answer), 'text/calendar; charset=utf-8', null);
+      });
+      const stored = await davClient.get(target);
+      return parseEvents(stored.data, { calendarId, href: target, etag: stored.etag })[0] || null;
+    }
+    if (answer === 'declined') return null;
+    const attendees: Attendee[] = invite.attendees.map((a) => (a.email.toLowerCase() === account.email.toLowerCase() ? { ...a, status: answer } : a));
+    return {
+      id: `einladung:${uid}`, uid, title: invite.title, start: invite.start, end: invite.end, allDay: invite.allDay,
+      location: invite.location, notes: invite.notes, category: 'blue', organizer: invite.organizer, attendees,
+    };
+  },
+
+  async applyInviteReply(accountId: string, blobId: string, event: CalEvent): Promise<Attendee[] | null> {
+    const ics = (await client(accountId).download(blobId, 'invite.ics', 'text/calendar')).toString('utf8');
+    const reply = parseInvite(ics);
+    const answered = reply?.attendees[0];
+    if (!reply || reply.method !== 'REPLY' || !answered) return null;
+    if (event.calendarId && event.href) {
+      const { settings, client: davClient } = dav(accountId);
+      const target = itemUrl(accountId, settings, event.calendarId, event.href);
+      const existing = await davClient.get(target);
+      const changed = applyReply(existing.data, ics);
+      if (!changed) return null;
+      await davClient.put(target, changed, 'text/calendar; charset=utf-8', existing.etag || null);
+      davMemo.delete(event.calendarId);
+      return parseInvite(changed)?.attendees || null;
+    }
+    if (!event.attendees?.some((a) => a.email.toLowerCase() === answered.email.toLowerCase())) return null;
+    return event.attendees.map((a) => (a.email.toLowerCase() === answered.email.toLowerCase() ? { ...a, status: answered.status } : a));
+  },
+
+  /** Schickt den Teilnehmern die Einladung oder die Absage per Mail, mit dem Termin als Kalenderteil. */
+  async sendMeeting(accountId: string, event: CalEvent, method: 'REQUEST' | 'CANCEL') {
+    const account = accountOf(accountId);
+    const to = (event.attendees || []).filter((a) => a.email.toLowerCase() !== account.email.toLowerCase()).map(({ name, email }) => ({ name, email }));
+    if (!to.length) return;
+    const complete: CalEvent = { ...event, organizer: event.organizer || me(account) };
+    let ics = buildEvent(complete);
+    if (event.calendarId && event.href && method === 'REQUEST') {
+      // Was auf dem Server liegt, ist die gültige Fassung, samt Kennung und Zähler der Änderungen.
+      const { settings, client: davClient } = dav(accountId);
+      ics = (await davClient.get(itemUrl(accountId, settings, event.calendarId, event.href))).data;
+    }
+    const lead = method === 'REQUEST'
+      ? t('{name} lädt Sie zu einer Besprechung ein.', { name: account.name || account.email })
+      : t('{name} hat die Besprechung abgesagt.', { name: account.name || account.email });
+    await client(accountId).send({
+      ...emptyDraft,
+      to,
+      subject: `${method === 'REQUEST' ? t('Einladung') : t('Abgesagt')}: ${event.title || t('(Kein Betreff)')}`,
+      ...meetingBody(lead, event),
+      calendar: { method, ics: forMail(ics, method) },
+    });
   },
 
   version: async () => app.getVersion(),

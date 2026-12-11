@@ -1,8 +1,8 @@
 import { locale, t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import type { CalEvent } from '../backend/types';
+import type { Attendee, CalEvent, DavCollection } from '../backend/types';
 import { Icon } from '../icons';
-import { addDays, formatTime, sameDay, startOfDay, startOfWeek, toInputValue, uid } from '../util';
+import { addDays, formatTime, sameDay, startOfDay, startOfWeek, toInputValue, uid, validEmail } from '../util';
 import { Modal } from './Dialogs';
 
 export type CalendarViewMode = 'day' | 'workweek' | 'week' | 'month';
@@ -230,9 +230,58 @@ export function CalendarView(props: {
   );
 }
 
-export function EventDialog(props: { event: CalEvent; onSave: (event: CalEvent) => void; onDelete: (id: string) => void; onClose: () => void }) {
-  const [form, setForm] = useState(props.event);
+const STATUS_LABEL: Record<Attendee['status'], string> = {
+  accepted: t('zugesagt'),
+  tentative: t('mit Vorbehalt'),
+  declined: t('abgesagt'),
+  'needs-action': t('noch keine Antwort'),
+};
+
+/** Zerlegt die Eingabe im Feld „Teilnehmer“ in Adressen; Antworten schon eingeladener Teilnehmer bleiben erhalten. */
+function parseAttendees(input: string, known: Attendee[]): { attendees: Attendee[]; invalid: string[] } {
+  const attendees: Attendee[] = [];
+  const invalid: string[] = [];
+  for (const part of input.split(/[;,\n]+/).map((p) => p.trim()).filter(Boolean)) {
+    const match = /^(.*?)<([^<>]+)>$/.exec(part);
+    const email = (match ? match[2] : part).trim();
+    const name = match ? match[1].trim().replace(/^"|"$/g, '') : '';
+    if (!validEmail(email)) {
+      invalid.push(part);
+      continue;
+    }
+    if (attendees.some((a) => a.email.toLowerCase() === email.toLowerCase())) continue;
+    const before = known.find((a) => a.email.toLowerCase() === email.toLowerCase());
+    attendees.push(before ? { ...before, name: name || before.name } : { email, ...(name ? { name } : {}), status: 'needs-action' });
+  }
+  return { attendees, invalid };
+}
+
+const attendeeText = (list: Attendee[] | undefined) => (list || []).map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join('; ');
+
+export function EventDialog(props: {
+  event: CalEvent;
+  /** Die Kalender auf den Servern der Konten; lokale Termine gehören zu keinem. */
+  calendars: DavCollection[];
+  /** Der Kalender, der bei einem neuen Termin vorgeschlagen wird; leer für „nur auf diesem Rechner“. */
+  defaultCalendarId: string;
+  /** Die Adressen der eigenen Konten, um eigene Besprechungen von Einladungen zu unterscheiden. */
+  myEmails: string[];
+  /** Speichert den Termin. Mit notify gehen danach die Einladungen an die Teilnehmer. */
+  onSave: (event: CalEvent, notify: boolean) => Promise<void>;
+  onDelete: (event: CalEvent) => void;
+  onClose: () => void;
+}) {
   const isNew = !props.event.id;
+  const writable = props.calendars.filter((c) => !c.readOnly);
+  const [form, setForm] = useState<CalEvent>(() => (isNew && !props.event.calendarId
+    ? { ...props.event, calendarId: writable.some((c) => c.id === props.defaultCalendarId) ? props.defaultCalendarId : undefined }
+    : props.event));
+  const [people, setPeople] = useState(attendeeText(props.event.attendees));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const calendar = props.calendars.find((c) => c.id === form.calendarId);
+  const invited = !!props.event.organizer && !props.myEmails.includes(props.event.organizer.email.toLowerCase());
+  const readOnly = !!props.event.recurring || (!isNew && !!calendar?.readOnly) || invited;
   const start = new Date(form.start);
   const end = new Date(form.end);
   const setDate = (key: 'start' | 'end') => (e: { target: { value: string } }) => {
@@ -247,47 +296,82 @@ export function EventDialog(props: { event: CalEvent; onSave: (event: CalEvent) 
       return changed;
     });
   };
-  const valid = form.allDay ? startOfDay(end) >= startOfDay(start) : end > start;
+  const { attendees, invalid } = parseAttendees(people, props.event.attendees || []);
+  const valid = (form.allDay ? startOfDay(end) >= startOfDay(start) : end > start) && invalid.length === 0;
   const save = () => {
-    if (!valid) return;
+    if (!valid || readOnly || busy) return;
     const normalized = form.allDay
       ? { ...form, start: startOfDay(start).toISOString(), end: new Date(startOfDay(end).getTime() + 86_399_000).toISOString() }
       : form;
-    props.onSave({ ...normalized, id: form.id || uid() });
+    setBusy(true);
+    setError('');
+    props.onSave({ ...normalized, id: form.id || uid(), attendees: attendees.length ? attendees : undefined }, attendees.length > 0)
+      .catch((e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      });
   };
 
   return (
     <Modal
-      title={isNew ? t('Neuer Termin') : t('Termin')}
-      width={520}
+      title={isNew ? t('Neuer Termin') : attendees.length ? t('Besprechung') : t('Termin')}
+      width={560}
       onClose={props.onClose}
       footer={
         <>
-          {!isNew && <button className="button is-left" onClick={() => props.onDelete(form.id)}><Icon name="trash" size={14} /> {t('Löschen')}</button>}
-          <button className="button is-primary" onClick={save} disabled={!valid}>{t('Speichern & schließen')}</button>
-          <button className="button" onClick={props.onClose}>{t('Abbrechen')}</button>
+          {!isNew && !calendar?.readOnly && <button className="button is-left" onClick={() => props.onDelete(props.event)} disabled={busy}><Icon name="trash" size={14} /> {t('Löschen')}</button>}
+          {!readOnly && <button className="button is-primary" onClick={save} disabled={!valid || busy}>{attendees.length ? t('Speichern & Einladung senden') : t('Speichern & schließen')}</button>}
+          <button className="button" onClick={props.onClose}>{readOnly ? t('Schließen') : t('Abbrechen')}</button>
         </>
       }
     >
-      <label className="field"><span>{t('Betreff')}</span><input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} /></label>
-      <label className="field"><span>{t('Ort')}</span><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></label>
-      <label className="field">
-        <span>{t('Beginn')}</span>
-        <input type={form.allDay ? 'date' : 'datetime-local'} value={toInputValue(start, !form.allDay)} onChange={setDate('start')} />
-      </label>
-      <label className="field">
-        <span>{t('Ende')}</span>
-        <input type={form.allDay ? 'date' : 'datetime-local'} value={toInputValue(end, !form.allDay)} onChange={setDate('end')} />
-      </label>
-      <label className="field is-check"><input type="checkbox" checked={form.allDay} onChange={(e) => setForm({ ...form, allDay: e.target.checked })} /><span>{t('Ganztägig')}</span></label>
-      <label className="field">
-        <span>{t('Kategorie')}</span>
-        <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-          {Object.entries(CATEGORIES).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
-        </select>
-      </label>
-      <label className="field is-top"><span>{t('Notizen')}</span><textarea rows={5} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
-      {!valid && <p className="modal-error">{t('Das Ende liegt vor dem Beginn.')}</p>}
+      {props.event.recurring && <p className="modal-text event-note">{t('Dieser Termin gehört zu einer Serie. Serien lassen sich in FreeLook anzeigen und als Ganzes löschen, aber noch nicht ändern.')}</p>}
+      {invited && <p className="modal-text event-note">{t('Sie sind zu dieser Besprechung eingeladen. Ändern kann sie nur {name}.', { name: props.event.organizer!.name || props.event.organizer!.email })}</p>}
+      <fieldset className="event-fields" disabled={readOnly}>
+        <label className="field"><span>{t('Betreff')}</span><input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} /></label>
+        <label className="field"><span>{t('Ort')}</span><input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></label>
+        <label className="field">
+          <span>{t('Beginn')}</span>
+          <input type={form.allDay ? 'date' : 'datetime-local'} value={toInputValue(start, !form.allDay)} onChange={setDate('start')} />
+        </label>
+        <label className="field">
+          <span>{t('Ende')}</span>
+          <input type={form.allDay ? 'date' : 'datetime-local'} value={toInputValue(end, !form.allDay)} onChange={setDate('end')} />
+        </label>
+        <label className="field is-check"><input type="checkbox" checked={form.allDay} onChange={(e) => setForm({ ...form, allDay: e.target.checked })} /><span>{t('Ganztägig')}</span></label>
+        <label className="field">
+          <span>{t('Kalender')}</span>
+          {isNew ? (
+            <select value={form.calendarId || ''} onChange={(e) => setForm({ ...form, calendarId: e.target.value || undefined })}>
+              <option value="">{t('Nur auf diesem Computer')}</option>
+              {writable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          ) : (
+            <input readOnly value={calendar ? calendar.name : t('Nur auf diesem Computer')} />
+          )}
+        </label>
+        <label className="field">
+          <span>{t('Teilnehmer')}</span>
+          <input value={people} onChange={(e) => setPeople(e.target.value)} placeholder={t('E-Mail-Adressen, mit Semikolon getrennt')} spellCheck={false} />
+        </label>
+        {(props.event.attendees || []).length > 0 && (
+          <ul className="event-attendees">
+            {props.event.attendees!.map((a) => (
+              <li key={a.email} className={`is-${a.status}`}><span>{a.name || a.email}</span><small>{STATUS_LABEL[a.status]}</small></li>
+            ))}
+          </ul>
+        )}
+        <label className="field">
+          <span>{t('Kategorie')}</span>
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            {Object.entries(CATEGORIES).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
+          </select>
+        </label>
+        <label className="field is-top"><span>{t('Notizen')}</span><textarea rows={5} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+      </fieldset>
+      {invalid.length > 0 && <p className="modal-error">{t('Keine gültige E-Mail-Adresse: {list}', { list: invalid.join(', ') })}</p>}
+      {invalid.length === 0 && !valid && <p className="modal-error">{t('Das Ende liegt vor dem Beginn.')}</p>}
+      {error && <p className="modal-error">{error}</p>}
     </Modal>
   );
 }

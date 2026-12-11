@@ -22,7 +22,7 @@ Version 3. Beiträge, Anregungen und Hilfe sind willkommen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.7.1)
+## Stand (Version 0.8.0)
 
 **Vorhanden:**
 
@@ -94,8 +94,30 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 - **Für den Alltag:** Installer für Windows, Benachrichtigung bei neuer Post,
   und ein Protokoll der Fehlermeldungen (Hilfe → Protokoll anzeigen), das
   weder Kennwörter noch Nachrichten enthält.
-- Kalender (Tag, Arbeitswoche, Woche, Monat), Personen und Aufgaben – bisher
-  **nur lokal auf diesem Rechner** gespeichert.
+- **Kalender und Kontakte mit dem Server abgleichen** (CalDAV, CardDAV):
+  Datei → Informationen → „Kalender und Kontakte verbinden“ verbindet ein
+  Konto mit dem Server, der seine Termine und Adressen führt – viele
+  Mailanbieter bieten das an, ebenso Nextcloud und eigene Mailserver. Meist
+  genügt der Name des Servers; den genauen Ort findet FreeLook selbst. Danach
+  stehen die Kalender und Adressbücher des Servers neben den lokalen. Neue
+  Termine und Kontakte lassen sich dort anlegen, ändern und löschen; was ein
+  anderes Gerät ändert, kommt beim Start, alle fünf Minuten und mit
+  Senden/Empfangen (F9) herein. Was FreeLook an einem Eintrag nicht kennt
+  (Erinnerungen, weitere Adressen, Foto), bleibt beim Ändern erhalten, und
+  eine Änderung von anderswo wird nie unbemerkt überschrieben. Serientermine
+  werden angezeigt und lassen sich als Ganzes löschen, aber noch nicht
+  anlegen oder ändern. Das Kennwort geht nur über https.
+- **Besprechungen:** Stehen in einem Termin Teilnehmer, verschickt FreeLook
+  beim Speichern die Einladung, bei einer Änderung die neue Fassung und beim
+  Löschen die Absage – als Mail mit Kalenderteil, wie Outlook, Thunderbird
+  und andere sie verstehen. Kommt eine Besprechungsanfrage an, zeigt der
+  Lesebereich sie mit „Zusagen“, „Mit Vorbehalt“ und „Ablehnen“; die Antwort
+  geht an den Einladenden, der Termin in den Kalender. Antworten der
+  Teilnehmer lassen sich mit einem Klick im eigenen Termin vermerken. Das
+  geht auch ohne Kalender auf einem Server.
+- Kalender (Tag, Arbeitswoche, Woche, Monat) und Personen gibt es auch ohne
+  Server, dann **nur lokal auf diesem Rechner**; Aufgaben sind bisher immer
+  lokal.
 - Oberfläche auf Deutsch und Englisch, umschaltbar unter Datei → Allgemein.
   Beim ersten Start gilt die Sprache des Systems.
 
@@ -112,19 +134,27 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   gegen keinen echten Server.
 - Bei **Outlook.com und Microsoft 365** ist die Anmeldung mit Kennwort
   abgeschaltet; diese Konten gehen erst mit OAuth.
+- **Kalender, Kontakte und Besprechungen** laufen mit `npm run test:dav`
+  gegen einen Server im eigenen Prozess und sind zusätzlich von Hand gegen
+  Radicale 3.9 ausprobiert, samt Einladung, Antwort und Absage im laufenden
+  Programm. Gegen den Server eines echten Anbieters liefen sie noch nicht;
+  die vorgeschlagenen Adressen für mailbox.org, Posteo, GMX, WEB.DE, iCloud
+  und Fastmail sind deren Anleitungen entnommen und nicht ausprobiert.
+  Google-Kalender verlangen OAuth und gehen deshalb noch nicht.
 
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
-2. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
-   (und JMAP, wo ein Server es anbietet)
-3. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard)
+2. Serientermine anlegen und ändern, Erinnerungen an Termine, Aufgaben mit
+   dem Server abgleichen
+3. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard),
+   auch um lokale Einträge auf den Server zu bringen
 4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
 5. Vollständiger Offline-Speicher: alle Ordner ohne Verbindung, dazu
    schreiben, verschieben und löschen, das beim nächsten Verbinden nachgeholt
    wird (lesen geht schon, siehe oben)
 6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
-   Office-Dateien, Nachrichten in eigenen Fenstern, Besprechungsanfragen
+   Office-Dateien, Nachrichten in eigenen Fenstern
 7. Anmeldung über OAuth für IMAP, als Brücke während eines Umzugs (kein Muss)
 8. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
    zusätzliche Funktionen einfach einbinden lassen
@@ -226,6 +256,8 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `electron/files.ts` | Liest Exportdateien anderer Mail-Programme: Outlook (.pst), mbox, .eml |
 | `electron/import.ts` | Lädt die Ordner einer Exportdatei in ein Konto |
 | `electron/cache.ts` | Zwischenspeicher auf der Platte, damit Geladenes ohne Verbindung lesbar bleibt |
+| `electron/dav.ts` | Kalender und Kontakte auf dem Server: Anmeldung, Suche nach dem Ort, lesen, schreiben (CalDAV, CardDAV) |
+| `electron/ical.ts` | Termine, Besprechungsanfragen und Visitenkarten lesen und schreiben (iCalendar, vCard) |
 | `electron/transfer.ts` | Export und Import der Konten: Verschlüsselung der Datei, Zusammenführen beim Import |
 | `electron/discover.ts` | Ermittelt die Server aus der E-Mail-Adresse |
 | `electron/preload.ts` | Die einzige Brücke zwischen Oberfläche und Hauptprozess |
@@ -247,6 +279,7 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `tools/make-icon.py` | Erzeugt das Programmsymbol in `build/` |
 | `electron/update.ts` | Sucht nach einer neueren Fassung und richtet sie ein |
 | `tools/test-update.ts` | Prüft die Auswertung der Update-Suche (`npm run test:update`) |
+| `tools/test-dav.ts` | Prüft Kalender, Kontakte und Besprechungen gegen einen Testserver (`npm run test:dav`) |
 | `tools/test-transfer.ts` | Prüft Export/Import der Konten und den Zwischenspeicher (`npm run test:transfer`) |
 | `tools/test-imap.ts` | Prüft die IMAP/SMTP-Anbindung gegen Testserver (`npm run test:imap`) |
 
@@ -322,6 +355,14 @@ Getroffen am 30.11.2026.
   gemeinsame Nenner fast aller Postfächer; JMAP kommt dazu, wo ein Server es
   anbietet, und hat dann Vorrang, weil es mehr kann. Für IMAP und SMTP werden
   imapflow, nodemailer und mailparser benutzt statt eigenen Codes.
+- **Kalender und Kontakte über CalDAV und CardDAV** (Entscheidung vom
+  11.12.2026). Das sind die offenen Wege, die fast jeder Anbieter und jeder
+  eigene Server spricht. Gelesen und geschrieben wird mit ical.js und
+  fast-xml-parser. Einladungen verschickt FreeLook selbst per Mail und bittet
+  den Server, es nicht auch zu tun; sonst bekäme jeder Teilnehmer zwei. Die
+  Anmeldung geht nur über https und folgt keiner Umleitung zu einem fremden
+  Server. Einträge werden nur mit ihrer Fassungsnummer geschrieben, damit eine
+  Änderung von einem anderen Gerät nicht verloren geht.
 - **Einfach einzurichten.** Adresse und Kennwort sollen genügen; alles
   Weitere ermittelt das Programm oder erklärt es im Dialog.
 - **Anhänge werden nie von FreeLook geöffnet**, nur gezeigt (Bilder, Text)

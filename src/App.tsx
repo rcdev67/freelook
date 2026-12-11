@@ -1,6 +1,7 @@
 import { t } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { backend, enableDemo, inApp } from './backend';
+import type { DavCollection, DavInfo, Invite, InviteAnswer } from './backend/types';
 import type { AccountInfo, CalEvent, Contact, Draft, Folder, ImportProgress, MessageFull, MessageSummary, NewAccount, SortOrder, Task, UpdateInfo } from './backend/types';
 import { MAIL_CATEGORIES } from './categories';
 import { planRules, type Rule } from './rules';
@@ -16,6 +17,7 @@ import { ContactDialog, newContact, PeopleView } from './components/People';
 import { ReadingPane } from './components/ReadingPane';
 import { ImportDialog } from './components/Import';
 import { TransferDialog } from './components/Transfer';
+import { DavDialog } from './components/Dav';
 import { RulesDialog } from './components/Rules';
 import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
 import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
@@ -39,6 +41,7 @@ type DialogState =
   | { kind: 'outbox' }
   | { kind: 'import'; targetId?: string }
   | { kind: 'transfer'; mode: 'export' | 'import' }
+  | { kind: 'dav'; accountId: string }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
@@ -188,8 +191,14 @@ export function App() {
     return () => media.removeEventListener('change', apply);
   }, [settings.theme]);
 
-  const [events, setEvents] = useStored<CalEvent[]>('calendar', []);
-  const [contacts, setContacts] = useStored<Contact[]>('contacts', []);
+  const [events, setEvents, eventsLoaded] = useStored<CalEvent[]>('calendar', []);
+  const [contacts, setContacts, contactsLoaded] = useStored<Contact[]>('contacts', []);
+  // Kalender und Adressbücher auf den Servern der Konten. Was dort liegt, steht zusammen mit den lokalen
+  // Einträgen in denselben Listen; so bleibt es auch ohne Verbindung sichtbar.
+  const [davInfos, setDavInfos] = useState<DavInfo[]>([]);
+  const [collections, setCollections, collectionsLoaded] = useStored<DavCollection[]>('davCollections', []);
+  /** Wohin neue Termine und Kontakte zuletzt gespeichert wurden; das wird beim nächsten Mal vorgeschlagen. */
+  const [davDefaults, setDavDefaults] = useStored<{ calendar: string; book: string }>('davDefaults', { calendar: '', book: '' });
   const [tasks, setTasks] = useStored<Task[]>('tasks', []);
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [calendarView, setCalendarView] = useState<CalendarViewMode>('workweek');
@@ -362,9 +371,53 @@ export function App() {
     loadAccounts().catch(fail);
   }, [loadAccounts, fail]);
 
+  // ---- Kalender und Kontakte auf dem Server ---------------------------------
+  /** Die Kennung eines Kalenders oder Adressbuchs beginnt mit dem Konto, zu dem es gehört. */
+  const ownerOf = (collectionId: string | undefined) => (collectionId ? collectionId.split('\n')[0] : '');
+
+  /** Ersetzt alles, was von diesem Konto in den Listen steht, durch den Stand des Servers. */
+  const syncDav = useCallback(async (id: string) => {
+    const snapshot = await backend.davSync(id);
+    setCollections((list) => [...list.filter((c) => c.accountId !== id), ...snapshot.collections]);
+    setEvents((list) => [...list.filter((e) => ownerOf(e.calendarId) !== id), ...snapshot.events]);
+    setContacts((list) => [...list.filter((c) => ownerOf(c.bookId) !== id), ...snapshot.contacts]);
+    if (snapshot.errors.length) throw new Error(snapshot.errors.join(' '));
+  }, [setCollections, setEvents, setContacts]);
+
+  /** Entfernt alles aus den Listen, was von einem nicht mehr verbundenen Konto stammt. */
+  const dropDav = useCallback((id: string) => {
+    setCollections((list) => list.filter((c) => c.accountId !== id));
+    setEvents((list) => list.filter((e) => ownerOf(e.calendarId) !== id));
+    setContacts((list) => list.filter((c) => ownerOf(c.bookId) !== id));
+  }, [setCollections, setEvents, setContacts]);
+
+  const syncAllDav = useCallback(async (quiet: boolean) => {
+    if (!inApp) return;
+    const infos = await backend.davAccounts();
+    setDavInfos(infos);
+    for (const info of infos) {
+      try {
+        await syncDav(info.accountId);
+      } catch (e) {
+        // Der Abgleich im Hintergrund soll nicht alle paar Minuten dieselbe Meldung zeigen.
+        if (!quiet) fail(e);
+      }
+    }
+  }, [syncDav, fail]);
+
+  // Erst abgleichen, wenn die gespeicherten Listen geladen sind: Sonst überschriebe der Stand des Servers die lokalen Einträge.
+  const davReady = booted && eventsLoaded && contactsLoaded && collectionsLoaded;
+  useEffect(() => {
+    if (!davReady) return;
+    void syncAllDav(false);
+    const timer = setInterval(() => void syncAllDav(true), 5 * 60_000);
+    return () => clearInterval(timer);
+  }, [davReady, syncAllDav]);
+
   const sendReceive = useCallback(async () => {
     setStatus(t('Senden/Empfangen …'));
     try {
+      void syncAllDav(false);
       await Promise.all(accounts.map((a) => refreshFolders(a.id)));
       accounts.forEach((a) => void checkRules(a.id));
       setReload((n) => n + 1);
@@ -373,7 +426,7 @@ export function App() {
       setStatus(t('Fehler beim Senden/Empfangen'));
       fail(e);
     }
-  }, [accounts, refreshFolders, checkRules, fail]);
+  }, [accounts, refreshFolders, checkRules, fail, syncAllDav]);
 
   // Regelmäßig nachsehen, ob neue Post da ist. Push über JMAP folgt später.
   useEffect(() => {
@@ -818,7 +871,7 @@ export function App() {
       text: t('Das Konto {email} wird aus FreeLook entfernt. Die Nachrichten auf dem Server bleiben erhalten.', { email: a.email }),
       onConfirm: () => {
         setDialog(null);
-        backend.removeAccount(a.id).then(() => { setCurrent(null); return loadAccounts(); }).catch(fail);
+        backend.removeAccount(a.id).then(() => { setCurrent(null); dropDav(a.id); setDavInfos((list) => list.filter((d) => d.accountId !== a.id)); return loadAccounts(); }).catch(fail);
       },
     });
 
@@ -917,7 +970,7 @@ export function App() {
           label: t('Aktionen'),
           buttons: [
             { id: 'edit', label: t('Bearbeiten'), icon: 'pencil', large: true, onClick: contact ? () => setDialog({ kind: 'contact', contact }) : undefined },
-            { id: 'delete', label: t('Löschen'), icon: 'trash', large: true, tone: 'red', onClick: contact ? () => setContacts((list) => list.filter((c) => c.id !== contact.id)) : undefined },
+            { id: 'delete', label: t('Löschen'), icon: 'trash', large: true, tone: 'red', onClick: contact ? () => deleteContact(contact) : undefined },
             { id: 'mail', label: t('E-Mail'), icon: 'mail', large: true, onClick: contact?.email ? () => newMail(formatAddress(contact) + '; ') : undefined },
           ],
         },
@@ -1054,14 +1107,114 @@ export function App() {
   const flatFolders = (all: Folder[], parentId: string | null = null, depth = 0): { folder: Folder; depth: number }[] =>
     childrenOf(all, parentId).flatMap((f) => [{ folder: f, depth }, ...flatFolders(all, f.id, depth + 1)]);
 
-  const saveEvent = (event: CalEvent) => {
-    setEvents((list) => (list.some((e) => e.id === event.id) ? list.map((e) => (e.id === event.id ? event : e)) : [...list, event]));
+  const myEmails = accounts.filter((a) => !a.demo).map((a) => a.email.toLowerCase());
+  const calendars = collections.filter((c) => c.kind === 'calendar');
+  const books = collections.filter((c) => c.kind === 'contacts');
+  /** Alle Vorkommen desselben Eintrags auf dem Server; bei einer Serie sind das viele Termine in der Liste. */
+  const sameEntry = (a: CalEvent, b: CalEvent) => (b.href ? a.calendarId === b.calendarId && a.href === b.href : a.id === b.id);
+
+  /** Speichert einen Termin lokal oder auf dem Server und verschickt auf Wunsch die Einladungen. */
+  const saveEvent = async (event: CalEvent, notify: boolean) => {
+    // Das Konto, zu dem der Kalender gehört, verschickt auch die Einladungen; bei lokalen Terminen das gerade gewählte.
+    const owner = ownerOf(event.calendarId) || accountId || accounts.find((a) => !a.demo)?.id || '';
+    const previous = events.find((e) => e.id === event.id);
+    let saved = event;
+    if (event.attendees?.length) {
+      const sender = accounts.find((a) => a.id === owner && !a.demo);
+      if (!sender) throw new Error(t('Für eine Besprechung braucht es ein Mailkonto, das die Einladungen verschickt.'));
+      saved = {
+        ...saved,
+        organizer: saved.organizer || { name: sender.name, email: sender.email },
+        uid: saved.uid || `${saved.id}@freelook`,
+        // Auf dem Server zählt dieser die Änderungen selbst; lokal zählt FreeLook mit.
+        sequence: previous && !event.calendarId ? (previous.sequence || 0) + 1 : saved.sequence || 0,
+      };
+    }
+    if (saved.calendarId) saved = await backend.davSaveEvent(owner, saved);
+    const stored = saved;
+    setEvents((list) => [...list.filter((e) => e.id !== event.id && e.id !== stored.id), stored]);
+    if (!previous) setDavDefaults((d) => ({ ...d, calendar: event.calendarId || '' }));
+    setDialog(null);
+    if (notify && stored.attendees?.length) {
+      try {
+        await backend.sendMeeting(owner, stored, 'REQUEST');
+        setStatus(t('Die Einladung wurde an die Teilnehmer gesendet.'));
+      } catch (e) {
+        setError(t('Der Termin ist gespeichert, die Einladung wurde aber nicht gesendet: {detail}', { detail: (e as Error).message }));
+      }
+    }
+  };
+
+  /** Löscht einen Termin; bei eigenen Besprechungen erfahren es die Teilnehmer. */
+  const deleteEvent = (event: CalEvent) => {
+    const owner = ownerOf(event.calendarId) || accountId || accounts.find((a) => !a.demo)?.id || '';
+    const mine = !!event.organizer && myEmails.includes(event.organizer.email.toLowerCase());
+    const cancel = mine && !!event.attendees?.length;
+    const run = async () => {
+      setDialog(null);
+      try {
+        if (cancel) await backend.sendMeeting(owner, event, 'CANCEL');
+        if (event.calendarId) await backend.davDeleteEvent(owner, event);
+        setEvents((list) => list.filter((e) => !sameEntry(e, event)));
+        if (cancel) setStatus(t('Die Absage wurde an die Teilnehmer gesendet.'));
+      } catch (e) {
+        fail(e);
+      }
+    };
+    if (!cancel && !event.recurring) return void run();
+    setDialog({
+      kind: 'confirm', title: t('Termin löschen'), confirm: t('Löschen'),
+      text: [
+        event.recurring ? t('Der Termin gehört zu einer Serie. Gelöscht wird die ganze Serie mit allen Vorkommen.') : '',
+        cancel ? t('Die Teilnehmer erhalten eine Absage per Mail.') : '',
+      ].filter(Boolean).join(' '),
+      onConfirm: () => void run(),
+    });
+  };
+
+  const saveContact = async (contact: Contact) => {
+    const isNew = !contacts.some((c) => c.id === contact.id);
+    const saved = contact.bookId ? await backend.davSaveContact(ownerOf(contact.bookId), contact) : contact;
+    setContacts((list) => [...list.filter((c) => c.id !== contact.id && c.id !== saved.id), saved]);
+    if (isNew) setDavDefaults((d) => ({ ...d, book: contact.bookId || '' }));
+    setContactId(saved.id);
     setDialog(null);
   };
-  const saveContact = (contact: Contact) => {
-    setContacts((list) => (list.some((c) => c.id === contact.id) ? list.map((c) => (c.id === contact.id ? contact : c)) : [...list, contact]));
-    setContactId(contact.id);
+
+  const deleteContact = (contact: Contact) => {
     setDialog(null);
+    (contact.bookId ? backend.davDeleteContact(ownerOf(contact.bookId), contact) : Promise.resolve())
+      .then(() => setContacts((list) => list.filter((c) => c.id !== contact.id)))
+      .catch(fail);
+  };
+
+  // ---- Besprechungsanfragen in Nachrichten -----------------------------------
+  /** Der Kalender, in den eine angenommene Einladung dieses Kontos kommt: ein eigener auf dem Server, sonst der lokale. */
+  const inviteCalendar = (id: string): string | null => {
+    const own = calendars.filter((c) => c.accountId === id && !c.readOnly);
+    return (own.find((c) => c.id === davDefaults.calendar) || own[0])?.id || null;
+  };
+
+  const answerInvite = async (blobId: string, invite: Invite, answer: InviteAnswer) => {
+    if (!accountId) return;
+    const target = inviteCalendar(accountId);
+    const event = await backend.answerInvite(accountId, blobId, answer, target);
+    // Eine frühere Antwort auf dieselbe Einladung wird ersetzt, gleich in welchem Kalender sie lag.
+    setEvents((list) => [...list.filter((e) => !(e.uid && e.uid === invite.uid)), ...(event ? [event] : [])]);
+  };
+
+  const removeInvite = async (invite: Invite) => {
+    for (const event of events.filter((e) => e.uid && e.uid === invite.uid)) {
+      if (event.calendarId) await backend.davDeleteEvent(ownerOf(event.calendarId), event);
+    }
+    setEvents((list) => list.filter((e) => !(e.uid && e.uid === invite.uid)));
+  };
+
+  const applyInviteReply = async (blobId: string, event: CalEvent) => {
+    if (!accountId) return;
+    const attendees = await backend.applyInviteReply(accountId, blobId, event);
+    if (!attendees) throw new Error(t('Der Absender dieser Antwort steht nicht auf der Teilnehmerliste des Termins.'));
+    setEvents((list) => list.map((e) => (sameEntry(e, event) ? { ...e, attendees } : e)));
   };
   const saveTask = (task: Task) => {
     setTasks((list) => (list.some((t) => t.id === task.id) ? list.map((t) => (t.id === task.id ? task : t)) : [...list, task]));
@@ -1156,12 +1309,22 @@ export function App() {
                   <MiniCalendar date={calendarDate} events={events} onPick={setCalendarDate} />
                   <div className="folder-heading"><Icon name="chevronDown" size={12} /><span>{t('Meine Kalender')}</span></div>
                   <div className="pane-note"><Icon name="calendar" size={14} /> {t('Kalender (dieser Computer)')}</div>
+                  {calendars.map((c) => (
+                    <div className="pane-note" key={c.id} title={accounts.find((a) => a.id === c.accountId)?.email}>
+                      <span className="pane-dot" style={{ background: c.color || 'var(--brand)' }} /> {c.name}
+                    </div>
+                  ))}
                 </div>
               )}
               {module === 'people' && (
                 <div className="folder-pane">
                   <div className="folder-heading"><Icon name="chevronDown" size={12} /><span>{t('Meine Kontakte')}</span></div>
-                  <div className="pane-note"><Icon name="people" size={14} /> {t('Kontakte (dieser Computer)')} · {contacts.length}</div>
+                  <div className="pane-note"><Icon name="people" size={14} /> {t('Kontakte (dieser Computer)')} · {contacts.filter((c) => !c.bookId).length}</div>
+                  {books.map((b) => (
+                    <div className="pane-note" key={b.id} title={accounts.find((a) => a.id === b.accountId)?.email}>
+                      <Icon name="people" size={14} /> {b.name} · {contacts.filter((c) => c.bookId === b.id).length}
+                    </div>
+                  ))}
                 </div>
               )}
               {module === 'tasks' && (
@@ -1233,6 +1396,7 @@ export function App() {
                   onForward={() => respond('forward')}
                   onEditDraft={() => message && editDraft(message)}
                   onError={setError}
+                  invites={{ events, onAnswer: answerInvite, onRemove: removeInvite, onReply: applyInviteReply }}
                 />
               </>
             )}
@@ -1306,6 +1470,8 @@ export function App() {
           onImport={(id) => { setBackstage(null); setDialog({ kind: 'import', targetId: id }); }}
           onRemoveAccount={removeAccount}
           onTransfer={(mode) => setDialog({ kind: 'transfer', mode })}
+          davInfos={davInfos}
+          onDav={(id) => setDialog({ kind: 'dav', accountId: id })}
         />
       )}
 
@@ -1359,6 +1525,24 @@ export function App() {
           onClose={() => setDialog(null)}
           // Konten, Einstellungen und Regeln stehen an vielen Stellen im Speicher; ein neu geladenes Fenster liest alles frisch ein.
           onImported={() => window.location.reload()}
+        />
+      )}
+      {dialog?.kind === 'dav' && accounts.some((a) => a.id === dialog.accountId) && (
+        <DavDialog
+          account={accounts.find((a) => a.id === dialog.accountId)!}
+          current={davInfos.find((d) => d.accountId === dialog.accountId) || null}
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            const id = dialog.accountId;
+            setDialog(null);
+            // Nach dem Trennen verschwindet, was vom Server kam; nach dem Verbinden wird es geladen.
+            backend.davAccounts().then((infos) => {
+              setDavInfos(infos);
+              if (!infos.some((d) => d.accountId === id)) return dropDav(id);
+              setStatus(t('Kalender und Kontakte werden geladen …'));
+              return syncDav(id).then(() => setStatus(t('Kalender und Kontakte sind auf dem neuesten Stand.')));
+            }).catch(fail);
+          }}
         />
       )}
       {dialog?.kind === 'prompt' && <PromptDialog {...dialog} onClose={() => setDialog(null)} />}
@@ -1458,10 +1642,10 @@ export function App() {
         </Modal>
       )}
       {dialog?.kind === 'event' && (
-        <EventDialog event={dialog.event} onSave={saveEvent} onDelete={(id) => { setEvents((list) => list.filter((e) => e.id !== id)); setDialog(null); }} onClose={() => setDialog(null)} />
+        <EventDialog event={dialog.event} calendars={calendars} defaultCalendarId={davDefaults.calendar} myEmails={myEmails} onSave={saveEvent} onDelete={deleteEvent} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'contact' && (
-        <ContactDialog contact={dialog.contact} onSave={saveContact} onDelete={(id) => { setContacts((list) => list.filter((c) => c.id !== id)); setDialog(null); }} onClose={() => setDialog(null)} />
+        <ContactDialog contact={dialog.contact} books={books} defaultBookId={davDefaults.book} onSave={saveContact} onDelete={deleteContact} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'task' && (
         <TaskDialog task={dialog.task} onSave={saveTask} onDelete={(id) => { setTasks((list) => list.filter((t) => t.id !== id)); setDialog(null); }} onClose={() => setDialog(null)} />

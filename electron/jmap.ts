@@ -371,6 +371,12 @@ export class JmapClient implements MailClient {
   }
 
   async send(draft: Draft): Promise<void> {
+    if (draft.calendar) {
+      // Der Kalenderteil einer Besprechung geht hier als Anlage mit; die Angabe der Methode steht in der Datei selbst.
+      const data = Buffer.from(draft.calendar.ics, 'utf8');
+      const blob = await this.upload('invite.ics', 'text/calendar', data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+      draft = { ...draft, attachments: [...draft.attachments, blob], calendar: undefined };
+    }
     const drafts = (await this.roleId('drafts')) || (await this.roleId('inbox'));
     const sent = await this.roleId('sent');
     if (!drafts) throw new Error(t('Auf dem Server gibt es keinen Ordner für Entwürfe.'));

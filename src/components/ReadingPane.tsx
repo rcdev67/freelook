@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type MouseEvent, type MutableRefObject } from 'react';
 import { backend } from '../backend';
-import type { Attachment, MessageFull } from '../backend/types';
+import type { Attachment, CalEvent, Invite, InviteAnswer, MessageFull } from '../backend/types';
 import { MAIL_CATEGORIES } from '../categories';
-import { t } from '../i18n';
+import { locale, t } from '../i18n';
 import { Icon } from '../icons';
 import { avatarColor, displayName, escapeHtml, formatAddresses, formatLong, formatSize, hasRemoteContent, initials, sanitize, textToHtml } from '../util';
 import { ContextMenu, Modal, type MenuItem } from './Dialogs';
@@ -78,6 +78,129 @@ function Preview(props: { accountId: string; attachment: Attachment; onSave: () 
   );
 }
 
+/** Was der Lesebereich für Besprechungsanfragen braucht. */
+export interface InviteActions {
+  /** Die Termine im Kalender; daran zeigt sich, ob eine Besprechung schon eingetragen ist. */
+  events: CalEvent[];
+  onAnswer: (blobId: string, invite: Invite, answer: InviteAnswer) => Promise<void>;
+  /** Entfernt eine abgesagte Besprechung aus dem Kalender. */
+  onRemove: (invite: Invite) => Promise<void>;
+  /** Vermerkt die Antwort eines Teilnehmers im eigenen Termin. */
+  onReply: (blobId: string, event: CalEvent) => Promise<void>;
+}
+
+const ANSWER_DONE: Record<InviteAnswer, string> = {
+  accepted: t('Sie haben zugesagt. Der Termin steht im Kalender.'),
+  tentative: t('Sie haben mit Vorbehalt zugesagt. Der Termin steht im Kalender.'),
+  declined: t('Sie haben abgesagt.'),
+};
+
+const REPLY_TEXT: Record<string, string> = {
+  accepted: t('{name} hat zugesagt.'),
+  tentative: t('{name} hat mit Vorbehalt zugesagt.'),
+  declined: t('{name} hat abgesagt.'),
+  'needs-action': t('{name} hat noch nicht geantwortet.'),
+};
+
+function inviteTime(invite: Invite): string {
+  const start = new Date(invite.start);
+  const end = new Date(invite.end);
+  const sameDay = start.toDateString() === end.toDateString();
+  if (invite.allDay) return sameDay ? start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : `${start.toLocaleDateString(locale)} – ${end.toLocaleDateString(locale)}`;
+  const time = (d: Date) => d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const day = start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return sameDay ? `${day}, ${time(start)} – ${time(end)}` : `${day}, ${time(start)} – ${end.toLocaleDateString(locale)}, ${time(end)}`;
+}
+
+/** Steckt in der Nachricht eine Besprechungsanfrage, Absage oder Antwort, zeigt diese Leiste sie mit den passenden Schaltflächen. */
+function InviteBar(props: { accountId: string; message: MessageFull; actions: InviteActions; onError: (message: string) => void }) {
+  const { message, accountId, actions } = props;
+  const part = message.attachments.find((a) => (/^text\/calendar/i.test(a.type) || /\.ics$/i.test(a.name)) && a.size < 2_000_000);
+  const [invite, setInvite] = useState<Invite | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState('');
+
+  useEffect(() => {
+    setInvite(null);
+    setDone('');
+    if (!part) return;
+    let alive = true;
+    backend.readInvite(accountId, part.blobId).then((found) => alive && setInvite(found)).catch(() => undefined);
+    return () => { alive = false; };
+  }, [accountId, part?.blobId]);
+
+  if (!part || !invite || invite.method === 'OTHER') return null;
+  const known = actions.events.find((e) => e.uid && e.uid === invite.uid);
+  const run = (work: () => Promise<void>, after: string) => {
+    setBusy(true);
+    work().then(() => setDone(after)).catch((e: Error) => props.onError(e.message)).finally(() => setBusy(false));
+  };
+  const details = (
+    <div className="invite-details">
+      <strong>{invite.title || t('(Kein Betreff)')}</strong>
+      <span>{inviteTime(invite)}{invite.recurring ? ` · ${t('Serie')}` : ''}</span>
+      {invite.location && <span>{invite.location}</span>}
+    </div>
+  );
+
+  if (invite.method === 'REQUEST') {
+    return (
+      <div className="invite">
+        <Icon name="calendar" size={18} />
+        <div className="invite-main">
+          <div className="invite-kind">{t('Besprechungsanfrage von {name}', { name: invite.organizer ? invite.organizer.name || invite.organizer.email : t('unbekannt') })}</div>
+          {details}
+          {done ? <div className="invite-done">{done}</div> : known && <div className="invite-done">{t('Dieser Termin steht schon in Ihrem Kalender. Eine neue Antwort ersetzt die bisherige.')}</div>}
+        </div>
+        {!done && (
+          <div className="invite-actions">
+            <button className="button" disabled={busy} onClick={() => run(() => actions.onAnswer(part.blobId, invite, 'accepted'), ANSWER_DONE.accepted)}><Icon name="check" size={14} /> {t('Zusagen')}</button>
+            <button className="button" disabled={busy} onClick={() => run(() => actions.onAnswer(part.blobId, invite, 'tentative'), ANSWER_DONE.tentative)}>{t('Mit Vorbehalt')}</button>
+            <button className="button" disabled={busy} onClick={() => run(() => actions.onAnswer(part.blobId, invite, 'declined'), ANSWER_DONE.declined)}><Icon name="close" size={14} /> {t('Ablehnen')}</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (invite.method === 'CANCEL') {
+    return (
+      <div className="invite is-cancel">
+        <Icon name="calendar" size={18} />
+        <div className="invite-main">
+          <div className="invite-kind">{t('Diese Besprechung wurde abgesagt.')}</div>
+          {details}
+          {done && <div className="invite-done">{done}</div>}
+        </div>
+        {!done && known && (
+          <div className="invite-actions">
+            <button className="button" disabled={busy} onClick={() => run(() => actions.onRemove(invite), t('Der Termin wurde aus dem Kalender entfernt.'))}><Icon name="trash" size={14} /> {t('Aus dem Kalender entfernen')}</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const answered = invite.attendees[0];
+  if (!answered) return null;
+  const before = known?.attendees?.find((a) => a.email.toLowerCase() === answered.email.toLowerCase());
+  return (
+    <div className="invite">
+      <Icon name="calendar" size={18} />
+      <div className="invite-main">
+        <div className="invite-kind">{t(REPLY_TEXT[answered.status], { name: answered.name || answered.email })}</div>
+        {details}
+        {done && <div className="invite-done">{done}</div>}
+      </div>
+      {!done && known && before && before.status !== answered.status && (
+        <div className="invite-actions">
+          <button className="button" disabled={busy} onClick={() => run(() => actions.onReply(part.blobId, known), t('Die Antwort ist im Termin vermerkt.'))}>{t('Im Termin vermerken')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ReadingPane(props: {
   accountId: string | null;
   message: MessageFull | null;
@@ -96,6 +219,7 @@ export function ReadingPane(props: {
   onEditDraft: () => void;
   onError: (message: string) => void;
   onStatus: (message: string) => void;
+  invites: InviteActions;
 }) {
   const { message, accountId } = props;
   const [allowRemote, setAllowRemote] = useState(props.autoImages);
@@ -262,6 +386,7 @@ export function ReadingPane(props: {
             {message.answered ? t('Sie haben auf diese Nachricht geantwortet.') : t('Sie haben diese Nachricht weitergeleitet.')}
           </div>
         )}
+        {accountId && !message.draft && <InviteBar accountId={accountId} message={message} actions={props.invites} onError={props.onError} />}
         {!allowRemote && hasRemoteContent(clean) && (
           <button className="reading-info is-action" onClick={() => setAllowRemote(true)}>
             <Icon name="info" size={14} />
