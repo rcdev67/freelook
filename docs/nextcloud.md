@@ -63,6 +63,15 @@ so:
    „Neues App-Passwort erstellen“ wählen.
 3. Das angezeigte Passwort kopieren. Nextcloud zeigt es nur dieses eine Mal.
 
+Wer die Nextcloud selbst verwaltet, sieht links zwei Punkte namens
+*Sicherheit*: einen oben unter „Persönlich“ und einen unten unter
+„Verwaltung“. Gemeint ist der obere. Der untere zeigt stattdessen
+„OAuth 2.0-Clients“ mit „Client hinzufügen“; das ist etwas anderes und wird
+für FreeLook nicht gebraucht.
+
+Ohne Anmeldung in zwei Schritten geht auch das gewöhnliche Kennwort der
+Nextcloud.
+
 ## 3. In FreeLook verbinden
 
 1. *Datei* → *Informationen* → am Konto auf „Kalender und Kontakte verbinden“.

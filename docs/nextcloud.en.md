@@ -58,6 +58,15 @@ With two-step sign-in switched on this is the only way:
    “Create new app password”.
 3. Copy the password shown. Nextcloud shows it only this once.
 
+If you administer the Nextcloud yourself, you see two items called *Security*
+on the left: one at the top under “Personal” and one further down under
+“Administration”. The upper one is meant. The lower one shows “OAuth 2.0
+clients” with “Add client” instead; that is something else and not needed
+for FreeLook.
+
+Without two-step sign-in the ordinary password of the Nextcloud works as
+well.
+
 ## 3. Connect in FreeLook
 
 1. *File* → *Info* → “Connect calendar and contacts” at the account.
