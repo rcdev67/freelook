@@ -258,6 +258,59 @@ function parseAttendees(input: string, known: Attendee[]): { attendees: Attendee
 
 const attendeeText = (list: Attendee[] | undefined) => (list || []).map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join('; ');
 
+/** Abonniert einen Kalender über seine Adresse im iCal-Format, etwa einen Google-Kalender. */
+export function SubscribeDialog(props: { onSubscribe: (input: { url: string; name: string; category: string }) => Promise<void>; onClose: () => void }) {
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('green');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [help, setHelp] = useState(false);
+  const run = () => {
+    if (!url.trim() || busy) return;
+    setBusy(true);
+    setError('');
+    props.onSubscribe({ url, name, category }).catch((e: Error) => {
+      setError(e.message.replace(/^.*?Error: /, ''));
+      setBusy(false);
+    });
+  };
+  return (
+    <Modal
+      title={t('Kalender abonnieren')}
+      width={560}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button className="button is-primary" onClick={run} disabled={!url.trim() || busy}>{busy ? t('Kalender wird geladen …') : t('Abonnieren')}</button>
+          <button className="button" onClick={props.onClose}>{t('Abbrechen')}</button>
+        </>
+      }
+    >
+      <p className="modal-text">{t('FreeLook zeigt die Termine eines Kalenders an, den jemand als Adresse im iCal-Format herausgibt – zum Beispiel ein Google-Kalender, ein Vereins- oder Ferienkalender. Solche Kalender lassen sich nur lesen.')}</p>
+      <label className="field"><span>{t('Adresse')}</span><input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && run()} placeholder="https://… .ics" spellCheck={false} /></label>
+      <label className="field"><span>{t('Name')}</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('Leer lassen, um den Namen aus dem Kalender zu übernehmen')} /></label>
+      <label className="field">
+        <span>{t('Farbe')}</span>
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          {Object.entries(CATEGORIES).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
+        </select>
+      </label>
+      <div className="account-links">
+        <button onClick={() => setHelp((h) => !h)}><Icon name={help ? 'chevronDown' : 'chevronRight'} size={12} /> {t('Wo finde ich die Adresse?')}</button>
+      </div>
+      {help && (
+        <ul className="account-help">
+          <li>{t('Google Kalender: im Browser Einstellungen → links den Kalender wählen → „Kalender integrieren“ → „Privatadresse im iCal-Format“.')}</li>
+          <li>{t('Wer diese Adresse kennt, kann den Kalender lesen. Geben Sie sie nicht weiter.')}</li>
+          <li>{t('Änderungen im Kalender erscheinen in FreeLook nach einigen Minuten; manche Anbieter geben sie selbst erst nach Stunden heraus.')}</li>
+        </ul>
+      )}
+      {error && <p className="modal-error">{error}</p>}
+    </Modal>
+  );
+}
+
 export function EventDialog(props: {
   event: CalEvent;
   /** Die Kalender auf den Servern der Konten; lokale Termine gehören zu keinem. */
@@ -280,7 +333,8 @@ export function EventDialog(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const calendar = props.calendars.find((c) => c.id === form.calendarId);
-  const invited = !!props.event.organizer && !props.myEmails.includes(props.event.organizer.email.toLowerCase());
+  const subscribed = !!calendar?.category;
+  const invited = !subscribed && !!props.event.organizer && !props.myEmails.includes(props.event.organizer.email.toLowerCase());
   const readOnly = !!props.event.recurring || (!isNew && !!calendar?.readOnly) || invited;
   const start = new Date(form.start);
   const end = new Date(form.end);
@@ -326,6 +380,7 @@ export function EventDialog(props: {
       }
     >
       {props.event.recurring && <p className="modal-text event-note">{t('Dieser Termin gehört zu einer Serie. Serien lassen sich in FreeLook anzeigen und als Ganzes löschen, aber noch nicht ändern.')}</p>}
+      {subscribed && <p className="modal-text event-note">{t('Dieser Termin stammt aus dem abonnierten Kalender „{name}“. Abonnierte Kalender lassen sich nur lesen.', { name: calendar!.name })}</p>}
       {invited && <p className="modal-text event-note">{t('Sie sind zu dieser Besprechung eingeladen. Ändern kann sie nur {name}.', { name: props.event.organizer!.name || props.event.organizer!.email })}</p>}
       <fieldset className="event-fields" disabled={readOnly}>
         <label className="field"><span>{t('Betreff')}</span><input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} /></label>

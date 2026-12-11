@@ -278,6 +278,11 @@ export interface Backend {
   davAccounts(): Promise<DavInfo[]>;
   /** Liest alle Kalender und Adressbücher eines Kontos vom Server. */
   davSync(accountId: string): Promise<DavSnapshot>;
+  /** Abonniert einen Kalender über seine Adresse im iCal-Format (nur lesen); liefert alle abonnierten Kalender. */
+  subscribeCalendar(input: { url: string; name: string; category: string }): Promise<DavSnapshot>;
+  unsubscribeCalendar(collectionId: string): Promise<void>;
+  /** Die Termine aller abonnierten Kalender. */
+  syncSubscriptions(force: boolean): Promise<DavSnapshot>;
   /** Legt einen Termin auf dem Server an oder ändert ihn; liefert ihn, wie er dort jetzt steht. */
   davSaveEvent(accountId: string, event: CalEvent): Promise<CalEvent>;
   davDeleteEvent(accountId: string, event: CalEvent): Promise<void>;
@@ -351,6 +356,8 @@ export interface DavCollection {
   name: string;
   /** Farbe des Kalenders, wenn der Server eine nennt. */
   color?: string;
+  /** Bei abonnierten Kalendern: die Kategorie, in deren Farbe die Termine erscheinen. */
+  category?: string;
   readOnly: boolean;
 }
 
@@ -380,6 +387,8 @@ export interface DavSnapshot {
   contacts: Contact[];
   /** Kalender oder Adressbücher, die sich nicht lesen ließen, mit der Meldung. */
   errors: string[];
+  /** Kalender, die gerade nicht erreichbar waren: Ihre zuletzt gezeigten Termine bleiben stehen. */
+  kept?: string[];
 }
 
 /** Eine Besprechungsanfrage, Absage oder Antwort aus einer Nachricht. */

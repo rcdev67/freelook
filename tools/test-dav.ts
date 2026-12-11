@@ -13,6 +13,7 @@ import {
   applyReply, buildContact, buildEvent, buildReply, defaultWindow, forMail, inviteForCalendar,
   parseContact, parseEvents, parseInvite, replyOf, uidOf,
 } from '../electron/ical';
+import { feedEvents, feedName, fetchFeed, normalizeFeedUrl } from '../electron/subscribe';
 import type { CalEvent } from '../src/backend/types';
 
 // ---- Der Server ------------------------------------------------------------
@@ -51,6 +52,11 @@ const server = http.createServer((req, res) => {
       res.end(text);
     };
     // Die Umleitung auf einen fremden Namen kommt noch vor der Anmeldung, wie bei echten Servern.
+    // Abonnierte Kalender liegen offen unter ihrer Adresse, ohne Anmeldung.
+    if (path === '/abo/umweg.ics') return send(302, '', { Location: '/abo/kalender.ics' });
+    if (path === '/abo/kalender.ics') return send(200, '\uFEFF' + FEED, { 'Content-Type': 'text/calendar; charset=utf-8' });
+    if (path === '/abo/seite') return send(200, '<!doctype html><html><body>Kalender</body></html>', { 'Content-Type': 'text/html' });
+    if (path === '/abo/geheim.ics') return send(404);
     if (path === '/fremd/') return send(302, '', { Location: `http://localhost:${(server.address() as AddressInfo).port}/dav/` });
     if (path === '/.well-known/caldav' || path === '/.well-known/carddav') return send(301, '', { Location: '/dav/' });
     if (auth !== 'Basic ' + Buffer.from('nutzer:geheim-ä').toString('base64')) return send(401);
@@ -101,6 +107,8 @@ const server = http.createServer((req, res) => {
     return send(405);
   });
 });
+
+let FEED = '';
 
 const lines = (...parts: string[]) => parts.join('\r\n') + '\r\n';
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
@@ -281,6 +289,31 @@ async function main() {
   assert.equal(parseInvite('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n'), null);
   assert.equal(parseInvite('Unsinn'), null);
   console.log('Besprechungen: Anfrage, Antwort, Vermerk beim Organisator und Absage stimmen.');
+
+  // ---- Abonnierte Kalender ---------------------------------------------------------
+  assert.equal(normalizeFeedUrl(' webcal://kalender.example.org/a.ics '), 'https://kalender.example.org/a.ics');
+  assert.equal(normalizeFeedUrl('kalender.example.org/a.ics'), 'https://kalender.example.org/a.ics');
+  await assert.rejects(fetchFeed('http://kalender.example.org/a.ics'), /unverschlüsselt. FreeLook ruft Kalender nur über https ab/);
+  FEED = lines('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//DE', 'X-WR-CALNAME:Familie\\, privat',
+    'BEGIN:VEVENT', 'UID:a1', `DTSTAMP:${stamp(tomorrow)}`, `DTSTART:${stamp(tomorrow)}`, `DTEND:${stamp(new Date(tomorrow.getTime() + 3_600_000))}`, 'SUMMARY:Zahnarzt', 'CATEGORIES:Rote Kategorie', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:a2', `DTSTAMP:${stamp(tomorrow)}`, `DTSTART:${stamp(tomorrow)}`, `DTEND:${stamp(new Date(tomorrow.getTime() + 1_800_000))}`, 'RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:Training', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:a3', `DTSTAMP:${stamp(tomorrow)}`, `DTSTART:${stamp(tomorrow)}`, `DTEND:${stamp(tomorrow)}`, 'SUMMARY:Alt', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:a4', `DTSTAMP:${stamp(tomorrow)}`, 'DTSTART:19990101T100000Z', 'DTEND:19990101T110000Z', 'SUMMARY:Längst vorbei', 'END:VEVENT',
+    'END:VCALENDAR');
+  // Über eine Umleitung, ohne Anmeldung, mit Markierung am Dateianfang.
+  const requests = seen.length;
+  const feed = await fetchFeed(`${base}/abo/umweg.ics`);
+  assert.ok(seen.slice(requests).every((r) => !r.auth), 'ein Abo schickt keine Anmeldung mit');
+  assert.equal(feedName(feed), 'Familie, privat');
+  const subscribed = feedEvents(feed, { id: 's1', category: 'purple' }, window);
+  assert.deepEqual(subscribed.map((e) => e.title).sort(), ['Alt', 'Training', 'Training', 'Training', 'Zahnarzt']);
+  assert.equal(new Set(subscribed.map((e) => e.id)).size, 5, 'jeder Termin hat seine eigene Kennung');
+  assert.ok(subscribed.every((e) => e.category === 'purple' && e.calendarId === 'abo\ns1'), 'alle Termine in der Farbe des Abos');
+  // Ein zweiter Abruf ergibt dieselben Kennungen: So bleibt ein geöffneter Termin derselbe.
+  assert.deepEqual(feedEvents(await fetchFeed(`${base}/abo/kalender.ics`), { id: 's1', category: 'purple' }, window).map((e) => e.id), subscribed.map((e) => e.id));
+  await assert.rejects(fetchFeed(`${base}/abo/seite`), /keine Kalenderdatei/);
+  await assert.rejects(fetchFeed(`${base}/abo/geheim.ics`), /keinen Kalender heraus \(404\)/);
+  console.log('Abonnierte Kalender: abrufen ohne Anmeldung, Name, eindeutige Termine, klare Meldungen.');
 
   // ---- Löschen ------------------------------------------------------------------------
   await dav.remove(href, null);

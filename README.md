@@ -116,6 +116,14 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   geht an den Einladenden, der Termin in den Kalender. Antworten der
   Teilnehmer lassen sich mit einem Klick im eigenen Termin vermerken. Das
   geht auch ohne Kalender auf einem Server.
+- **Kalender abonnieren:** Im Kalender nimmt „Kalender abonnieren“ die
+  Adresse eines Kalenders im iCal-Format entgegen – so lässt sich ein
+  Google-Kalender über seine „Privatadresse im iCal-Format“ anzeigen, ebenso
+  Ferien-, Vereins- oder Schulkalender. Die Termine erscheinen in einer
+  eigenen Farbe neben den anderen und lassen sich nur lesen. Geholt wird beim
+  Start, mit Senden/Empfangen (F9) und sonst höchstens alle 15 Minuten; ist
+  der Herausgeber nicht erreichbar, bleibt der letzte Stand stehen. Die
+  Adresse wird nur über https abgerufen.
 - Kalender (Tag, Arbeitswoche, Woche, Monat) und Personen gibt es auch ohne
   Server, dann **nur lokal auf diesem Rechner**; Aufgaben sind bisher immer
   lokal.
@@ -141,7 +149,9 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   Programm. Gegen den Server eines echten Anbieters liefen sie noch nicht;
   die vorgeschlagenen Adressen für mailbox.org, Posteo, GMX, WEB.DE, iCloud
   und Fastmail sind deren Anleitungen entnommen und nicht ausprobiert.
-  Google-Kalender verlangen OAuth und gehen deshalb noch nicht.
+  Google-Kalender lassen sich nur abonnieren, also lesen; zum Ändern verlangt
+  Google OAuth. Das Abonnieren ist gegen einen Testserver geprüft, gegen
+  Google selbst noch nicht.
 
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
@@ -259,6 +269,7 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `electron/cache.ts` | Zwischenspeicher auf der Platte, damit Geladenes ohne Verbindung lesbar bleibt |
 | `electron/dav.ts` | Kalender und Kontakte auf dem Server: Anmeldung, Suche nach dem Ort, lesen, schreiben (CalDAV, CardDAV) |
 | `electron/ical.ts` | Termine, Besprechungsanfragen und Visitenkarten lesen und schreiben (iCalendar, vCard) |
+| `electron/subscribe.ts` | Abonnierte Kalender: die Kalenderdatei hinter einer Adresse holen und auswerten |
 | `electron/transfer.ts` | Export und Import der Konten: Verschlüsselung der Datei, Zusammenführen beim Import |
 | `electron/discover.ts` | Ermittelt die Server aus der E-Mail-Adresse |
 | `electron/preload.ts` | Die einzige Brücke zwischen Oberfläche und Hauptprozess |

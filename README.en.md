@@ -111,6 +111,14 @@ Outlook is a trademark of Microsoft Corporation.
   organizer, the appointment into the calendar. Replies of attendees can be
   recorded in your own appointment with one click. This also works without a
   calendar on a server.
+- **Subscribing to calendars:** in the calendar, “Subscribe to Calendar” takes
+  the address of a calendar in iCal format – this is how a Google calendar can
+  be shown through its “secret address in iCal format”, as can holiday, club
+  or school calendars. The appointments appear in a colour of their own next
+  to the others and are read-only. They are fetched on start, with
+  Send/Receive (F9) and otherwise every 15 minutes at most; if the publisher
+  cannot be reached, the last state stays. The address is only fetched over
+  https.
 - Calendar (day, work week, week, month) and people also exist without a
   server, then **only locally on this computer**; tasks are always local so
   far.
@@ -135,7 +143,9 @@ Outlook is a trademark of Microsoft Corporation.
   program. They have not yet run against the server of a real provider; the
   suggested addresses for mailbox.org, Posteo, GMX, WEB.DE, iCloud and
   Fastmail are taken from their instructions and not tried. Google calendars
-  require OAuth and therefore do not work yet.
+  can only be subscribed to, that is read; for changing them Google requires
+  OAuth. Subscribing has been tested against a test server, not yet against
+  Google itself.
 
 **Still missing** (planned in this order):
 
@@ -252,6 +262,7 @@ npm did not run Electron’s install script. In that case run
 | `electron/cache.ts` | Cache on disk so that what was loaded stays readable without a connection |
 | `electron/dav.ts` | Calendar and contacts on the server: sign-in, finding the place, reading, writing (CalDAV, CardDAV) |
 | `electron/ical.ts` | Reading and writing appointments, meeting requests and contact cards (iCalendar, vCard) |
+| `electron/subscribe.ts` | Subscribed calendars: fetching and evaluating the calendar file behind an address |
 | `electron/transfer.ts` | Export and import of accounts: encryption of the file, merging on import |
 | `electron/discover.ts` | Works out the servers from the email address |
 | `electron/preload.ts` | The only bridge between interface and main process |

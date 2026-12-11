@@ -1,12 +1,15 @@
 import { t } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { backend, enableDemo, inApp } from './backend';
-import type { DavCollection, DavInfo, Invite, InviteAnswer } from './backend/types';
+import type { DavCollection, DavInfo, DavSnapshot, Invite, InviteAnswer } from './backend/types';
+
+/** Unter dieser Kennung stehen abonnierte Kalender dort, wo sonst das Konto steht. */
+const SUBSCRIPTION = 'abo';
 import type { AccountInfo, CalEvent, Contact, Draft, Folder, ImportProgress, MessageFull, MessageSummary, NewAccount, SortOrder, Task, UpdateInfo } from './backend/types';
 import { MAIL_CATEGORIES } from './categories';
 import { planRules, type Rule } from './rules';
 import { buildRows } from './threads';
-import { CalendarView, EventDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
+import { CalendarView, CATEGORIES, EventDialog, SubscribeDialog, MiniCalendar, newEvent, nextSlot, type CalendarViewMode } from './components/Calendar';
 import { Compose, type ComposeInit } from './components/Compose';
 import { AccountDialog } from './components/Account';
 import { Backstage, type BackstagePage } from './components/Backstage';
@@ -42,6 +45,7 @@ type DialogState =
   | { kind: 'import'; targetId?: string }
   | { kind: 'transfer'; mode: 'export' | 'import' }
   | { kind: 'dav'; accountId: string }
+  | { kind: 'subscribe' }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
@@ -391,8 +395,23 @@ export function App() {
     setContacts((list) => list.filter((c) => ownerOf(c.bookId) !== id));
   }, [setCollections, setEvents, setContacts]);
 
+  /** Übernimmt den Stand der abonnierten Kalender. Was gerade nicht erreichbar war, bleibt mit dem letzten Stand stehen. */
+  const applySubscriptions = useCallback((snapshot: DavSnapshot) => {
+    const kept = snapshot.kept || [];
+    setCollections((list) => [...list.filter((c) => c.accountId !== SUBSCRIPTION), ...snapshot.collections]);
+    setEvents((list) => [...list.filter((e) => ownerOf(e.calendarId) !== SUBSCRIPTION || kept.includes(e.calendarId!)), ...snapshot.events]);
+  }, [setCollections, setEvents]);
+
   const syncAllDav = useCallback(async (quiet: boolean) => {
     if (!inApp) return;
+    try {
+      // Von Hand angestoßen (F9) wird auf jeden Fall neu geholt, im Hintergrund nur nach Ablauf der Frist.
+      const snapshot = await backend.syncSubscriptions(!quiet);
+      applySubscriptions(snapshot);
+      if (snapshot.errors.length && !quiet) setError(snapshot.errors.join(' '));
+    } catch (e) {
+      if (!quiet) fail(e);
+    }
     const infos = await backend.davAccounts();
     setDavInfos(infos);
     for (const info of infos) {
@@ -403,7 +422,7 @@ export function App() {
         if (!quiet) fail(e);
       }
     }
-  }, [syncDav, fail]);
+  }, [syncDav, fail, applySubscriptions]);
 
   // Erst abgleichen, wenn die gespeicherten Listen geladen sind: Sonst überschriebe der Stand des Servers die lokalen Einträge.
   const davReady = booted && eventsLoaded && contactsLoaded && collectionsLoaded;
@@ -960,6 +979,7 @@ export function App() {
         { label: t('Neu'), buttons: [{ id: 'new', label: t('Neuer\nTermin'), icon: 'calendar', large: true, tone: 'blue', onClick: newItem }] },
         { label: t('Gehe zu'), buttons: [{ id: 'today', label: t('Heute'), icon: 'today', large: true, onClick: () => setCalendarDate(new Date()) }] },
         { label: t('Anordnen'), buttons: [view('day', t('Tag'), 'file'), view('workweek', t('Arbeits-\nwoche'), 'list'), view('week', t('Woche'), 'calendar'), view('month', t('Monat'), 'today')] },
+        { label: t('Kalender'), buttons: [{ id: 'subscribe', label: t('Kalender\nabonnieren'), icon: 'download', large: true, onClick: inApp ? () => setDialog({ kind: 'subscribe' }) : undefined }] },
       ];
     }
     if (module === 'people') {
@@ -1188,6 +1208,20 @@ export function App() {
       .catch(fail);
   };
 
+  /** Beendet das Abo eines Kalenders; seine Termine verschwinden aus FreeLook, beim Herausgeber ändert sich nichts. */
+  const unsubscribe = (calendar: DavCollection) =>
+    setDialog({
+      kind: 'confirm', title: t('Abo beenden'), confirm: t('Abo beenden'),
+      text: t('Der Kalender „{name}“ wird nicht mehr angezeigt. Am Kalender selbst ändert sich nichts.', { name: calendar.name }),
+      onConfirm: () => {
+        setDialog(null);
+        backend.unsubscribeCalendar(calendar.id).then(() => {
+          setCollections((list) => list.filter((c) => c.id !== calendar.id));
+          setEvents((list) => list.filter((e) => e.calendarId !== calendar.id));
+        }).catch(fail);
+      },
+    });
+
   // ---- Besprechungsanfragen in Nachrichten -----------------------------------
   /** Der Kalender, in den eine angenommene Einladung dieses Kontos kommt: ein eigener auf dem Server, sonst der lokale. */
   const inviteCalendar = (id: string): string | null => {
@@ -1200,14 +1234,16 @@ export function App() {
     const target = inviteCalendar(accountId);
     const event = await backend.answerInvite(accountId, blobId, answer, target);
     // Eine frühere Antwort auf dieselbe Einladung wird ersetzt, gleich in welchem Kalender sie lag.
-    setEvents((list) => [...list.filter((e) => !(e.uid && e.uid === invite.uid)), ...(event ? [event] : [])]);
+    setEvents((list) => [...list.filter((e) => !(e.uid && e.uid === invite.uid) || ownerOf(e.calendarId) === SUBSCRIPTION), ...(event ? [event] : [])]);
   };
 
   const removeInvite = async (invite: Invite) => {
-    for (const event of events.filter((e) => e.uid && e.uid === invite.uid)) {
+    // Abonnierte Kalender lassen sich nicht ändern; was dort steht, verschwindet erst, wenn sein Herausgeber es entfernt.
+    const own = (e: CalEvent) => !!e.uid && e.uid === invite.uid && ownerOf(e.calendarId) !== SUBSCRIPTION;
+    for (const event of events.filter(own)) {
       if (event.calendarId) await backend.davDeleteEvent(ownerOf(event.calendarId), event);
     }
-    setEvents((list) => list.filter((e) => !(e.uid && e.uid === invite.uid)));
+    setEvents((list) => list.filter((e) => !own(e)));
   };
 
   const applyInviteReply = async (blobId: string, event: CalEvent) => {
@@ -1310,8 +1346,9 @@ export function App() {
                   <div className="folder-heading"><Icon name="chevronDown" size={12} /><span>{t('Meine Kalender')}</span></div>
                   <div className="pane-note"><Icon name="calendar" size={14} /> {t('Kalender (dieser Computer)')}</div>
                   {calendars.map((c) => (
-                    <div className="pane-note" key={c.id} title={accounts.find((a) => a.id === c.accountId)?.email}>
-                      <span className="pane-dot" style={{ background: c.color || 'var(--brand)' }} /> {c.name}
+                    <div className="pane-note" key={c.id} title={c.category ? t('Abonnierter Kalender (nur lesen)') : accounts.find((a) => a.id === c.accountId)?.email}>
+                      <span className="pane-dot" style={{ background: (c.category && CATEGORIES[c.category]?.color) || c.color || 'var(--brand)' }} /> <span className="pane-name">{c.name}</span>
+                      {c.category && <button className="pane-remove" title={t('Abo beenden')} onClick={() => unsubscribe(c)}><Icon name="close" size={12} /></button>}
                     </div>
                   ))}
                 </div>
@@ -1396,7 +1433,7 @@ export function App() {
                   onForward={() => respond('forward')}
                   onEditDraft={() => message && editDraft(message)}
                   onError={setError}
-                  invites={{ events, onAnswer: answerInvite, onRemove: removeInvite, onReply: applyInviteReply }}
+                  invites={{ events: events.filter((e) => ownerOf(e.calendarId) !== SUBSCRIPTION), onAnswer: answerInvite, onRemove: removeInvite, onReply: applyInviteReply }}
                 />
               </>
             )}
@@ -1525,6 +1562,16 @@ export function App() {
           onClose={() => setDialog(null)}
           // Konten, Einstellungen und Regeln stehen an vielen Stellen im Speicher; ein neu geladenes Fenster liest alles frisch ein.
           onImported={() => window.location.reload()}
+        />
+      )}
+      {dialog?.kind === 'subscribe' && (
+        <SubscribeDialog
+          onClose={() => setDialog(null)}
+          onSubscribe={async (input) => {
+            applySubscriptions(await backend.subscribeCalendar(input));
+            setDialog(null);
+            setStatus(t('Der Kalender ist abonniert.'));
+          }}
         />
       )}
       {dialog?.kind === 'dav' && accounts.some((a) => a.id === dialog.accountId) && (

@@ -620,6 +620,10 @@ input, textarea, select { font: inherit; color: inherit; }
 .event-attendees li.is-declined { border-left-color: var(--red); }
 .event-attendees li.is-tentative { border-left-color: var(--orange); }
 .event-attendees small { color: var(--text-soft); }
+.pane-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-remove { display: none; flex: none; padding: 2px; border-radius: 3px; color: var(--text-soft); }
+.pane-note:hover .pane-remove, .pane-remove:focus-visible { display: inline-flex; }
+.pane-remove:hover { background: var(--hover); color: var(--red); }
 .pane-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px; }
 
 /* Besprechungsanfrage im Lesebereich */

@@ -8,6 +8,7 @@ import { applyReply, buildContact, buildEvent, buildReply, defaultWindow, forMai
 import type { MailClient } from './client';
 import { discover } from './discover';
 import { setLang, t } from './i18n';
+import { feedEvents, feedName, fetchFeed, normalizeFeedUrl, SUBSCRIPTION, type Subscription } from './subscribe';
 import { ImapClient } from './imap';
 import { openDirectory, openFiles } from './files';
 import { runImport, type ImportSource } from './import';
@@ -812,6 +813,36 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
 
   davSync: async (accountId: string) => davSnapshot(accountId),
 
+  /**
+   * Abonniert einen Kalender über seine Adresse im iCal-Format. Die Datei wird
+   * gleich geholt: So zeigt sich eine falsche Adresse sofort, und ihr Name
+   * dient als Vorschlag.
+   */
+  async subscribeCalendar(input: { url: string; name: string; category: string }): Promise<DavSnapshot> {
+    const url = normalizeFeedUrl(input.url);
+    if (!url) throw new Error(t('Bitte die Adresse des Kalenders eintragen.'));
+    const list = subscriptions();
+    if (list.some((s) => s.url === url)) throw new Error(t('Dieser Kalender ist schon abonniert.'));
+    const ics = await fetchFeed(url);
+    let fallback = '';
+    try {
+      fallback = new URL(url).hostname;
+    } catch { /* checkUrl hat die Adresse schon geprüft */ }
+    const subscription: Subscription = { id: randomUUID(), url, name: input.name.trim() || feedName(ics) || fallback, category: input.category || 'green' };
+    api.storeSet('calSubscriptions', [...list, subscription]);
+    feedMemo.set(subscription.id, { at: Date.now(), events: feedEvents(ics, subscription, defaultWindow()) });
+    return subscriptionSnapshot(false);
+  },
+
+  async unsubscribeCalendar(collectionId: string): Promise<void> {
+    const id = collectionId.split('\n')[1];
+    api.storeSet('calSubscriptions', subscriptions().filter((s) => s.id !== id));
+    feedMemo.delete(id);
+  },
+
+  /** Die Termine aller abonnierten Kalender; mit force werden sie auf jeden Fall neu geholt. */
+  syncSubscriptions: async (force: boolean) => subscriptionSnapshot(force),
+
   async davSaveEvent(accountId: string, event: CalEvent) {
     if (event.recurring) throw new Error(t('Serientermine lassen sich in FreeLook noch nicht ändern.'));
     const account = accountOf(accountId);
@@ -981,6 +1012,41 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     writeJson('daten.json', { ...readJson<Record<string, unknown>>('daten.json', {}), [key]: value });
   },
 };
+
+const subscriptions = (): Subscription[] => {
+  const stored = readJson<Record<string, unknown>>('daten.json', {}).calSubscriptions;
+  return Array.isArray(stored) ? (stored as Subscription[]) : [];
+};
+
+/** Was zuletzt geholt wurde. Ohne Anlass wird ein Kalender höchstens alle 15 Minuten neu geholt. */
+const feedMemo = new Map<string, { at: number; events: CalEvent[] }>();
+const FEED_INTERVAL = 15 * 60_000;
+
+async function subscriptionSnapshot(force: boolean): Promise<DavSnapshot> {
+  const snapshot: DavSnapshot = { collections: [], events: [], contacts: [], errors: [] };
+  const window = defaultWindow();
+  await Promise.all(subscriptions().map(async (subscription) => {
+    snapshot.collections.push({ id: `${SUBSCRIPTION}\n${subscription.id}`, accountId: SUBSCRIPTION, kind: 'calendar', name: subscription.name, category: subscription.category, readOnly: true });
+    const memo = feedMemo.get(subscription.id);
+    if (memo && !force && Date.now() - memo.at < FEED_INTERVAL) return void snapshot.events.push(...memo.events);
+    try {
+      const events = feedEvents(await fetchFeed(subscription.url), subscription, window);
+      feedMemo.set(subscription.id, { at: Date.now(), events });
+      snapshot.events.push(...events);
+    } catch (err) {
+      // Die Adresse selbst kommt nicht ins Protokoll: Bei privaten Kalendern ist sie das Geheimnis.
+      log(`Abonnierter Kalender „${subscription.name}“: ${(err as Error).message}`);
+      snapshot.errors.push(`${subscription.name}: ${(err as Error).message}`);
+      // Lieber der letzte bekannte Stand als gar keiner. Gibt es seit dem Start noch keinen, lässt die Oberfläche stehen, was sie zuletzt gezeigt hat.
+      if (memo) snapshot.events.push(...memo.events);
+      else snapshot.kept = [...(snapshot.kept || []), `${SUBSCRIPTION}\n${subscription.id}`];
+    }
+  }));
+  // Die Reihenfolge soll nicht davon abhängen, welcher Server zuerst antwortet.
+  const order = subscriptions().map((s) => `${SUBSCRIPTION}\n${s.id}`);
+  snapshot.collections.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return snapshot;
+}
 
 function openExternal(url: string): void {
   if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
