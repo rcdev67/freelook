@@ -22,7 +22,7 @@ Version 3. Beiträge, Anregungen und Hilfe sind willkommen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.7.0)
+## Stand (Version 0.7.1)
 
 **Vorhanden:**
 
