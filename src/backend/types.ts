@@ -195,6 +195,18 @@ export interface RawMessage {
   date: string;
 }
 
+/** Was ein Import von Konten angelegt hat. */
+export interface TransferSummary {
+  /** Adressen der neu angelegten Konten. */
+  added: string[];
+  /** Adressen der Konten, die es hier schon gab. */
+  skipped: string[];
+  /** Einstellungen und lokale Daten wurden vollständig übernommen (frisches FreeLook). */
+  dataReplaced: boolean;
+  /** So viele Konten standen ohne Kennwort in der Datei. */
+  withoutPassword: number;
+}
+
 /** Eine neuere Fassung von FreeLook, wie sie die Suche nach Updates meldet. */
 export interface UpdateInfo {
   version: string;
@@ -249,6 +261,12 @@ export interface Backend {
   /** Übernimmt Ordner aus einer geöffneten Exportdatei in ein Konto. Läuft, bis alles kopiert oder abgebrochen ist. */
   startImport(request: ImportRequest): Promise<ImportSummary>;
   cancelImport(): Promise<void>;
+  /** Schreibt alle Konten samt Kennwörtern und Einstellungen in eine mit dem Kennwort verschlüsselte Datei. Liefert den Dateinamen, null bei Abbruch. */
+  exportAccounts(password: string): Promise<string | null>;
+  /** Lässt den Nutzer eine Exportdatei mit Konten wählen; null bei Abbruch. */
+  openAccountsFile(): Promise<{ token: string; name: string } | null>;
+  /** Legt die Konten und Einstellungen aus der gewählten Exportdatei an. */
+  importAccounts(token: string, password: string): Promise<TransferSummary>;
   /** Die laufende Version des Programms. */
   version(): Promise<string>;
   /** Sucht nach einer neueren Fassung; null, wenn es keine gibt. */

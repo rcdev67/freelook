@@ -81,7 +81,7 @@ export class JmapClient implements MailClient {
       });
     } catch (err: any) {
       const cause = err?.cause?.code || err?.cause?.message || err?.message || t('unbekannt');
-      throw new Error(t('Der Server {host} ist nicht erreichbar ({cause}).', { host: new URL(url).host, cause }));
+      throw Object.assign(new Error(t('Der Server {host} ist nicht erreichbar ({cause}).', { host: new URL(url).host, cause })), { cause: err });
     }
     if (res.status === 401 || res.status === 403) {
       throw new Error(t('Der Server hat die Anmeldung abgelehnt. Benutzername und Kennwort prüfen.'));

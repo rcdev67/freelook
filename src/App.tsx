@@ -15,6 +15,7 @@ import { MessageList } from './components/MessageList';
 import { ContactDialog, newContact, PeopleView } from './components/People';
 import { ReadingPane } from './components/ReadingPane';
 import { ImportDialog } from './components/Import';
+import { TransferDialog } from './components/Transfer';
 import { RulesDialog } from './components/Rules';
 import { Ribbon, type RibbonGroup, type RibbonTab } from './components/Ribbon';
 import { newTask, TaskDialog, TasksView, type TaskFilter } from './components/Tasks';
@@ -37,6 +38,7 @@ type DialogState =
   | { kind: 'rules' }
   | { kind: 'outbox' }
   | { kind: 'import'; targetId?: string }
+  | { kind: 'transfer'; mode: 'export' | 'import' }
   | { kind: 'shortcuts' }
   | { kind: 'event'; event: CalEvent }
   | { kind: 'contact'; contact: Contact }
@@ -239,7 +241,13 @@ export function App() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
+  /** Konten, deren Mailserver nicht erreichbar ist; für sie wird der zuletzt geladene Stand angezeigt. */
+  const [offlineAccounts, setOfflineAccounts] = useState<string[]>([]);
+  useEffect(() => {
+    window.freelook?.onOffline?.((ids) => setOfflineAccounts((prev) => (prev.join() === ids.join() ? prev : ids)));
+  }, []);
   const account = accounts.find((a) => a.id === current?.accountId) || null;
+  const offline = !!account && offlineAccounts.includes(account.id);
   const accountFolders = current ? folders[current.accountId] || [] : [];
   const folder = accountFolders.find((f) => f.id === current?.folderId);
   const byRole = (role: string) => accountFolders.find((f) => f.role === role);
@@ -1272,8 +1280,9 @@ export function App() {
           <span>{t('Elemente: {count}', { count: module === 'calendar' ? events.length : module === 'people' ? contacts.length : tasks.length })}</span>
         )}
         <span className="statusbar-space" />
+        {offline && <span className="statusbar-offline" title={t('Der Mailserver ist nicht erreichbar. Angezeigt wird der zuletzt geladene Stand; Änderungen sind erst wieder mit Verbindung möglich.')}>{t('Offline – zuletzt geladener Stand')}</span>}
         <span>{status}</span>
-        {account && <span>{account.demo ? t('Beispieldaten') : t('Verbunden mit: {server} ({protocol})', { server: account.serverUrl.replace(/^https?:\/\//, ''), protocol: account.protocol === 'imap' ? 'IMAP' : 'JMAP' })}</span>}
+        {account && !offline && <span>{account.demo ? t('Beispieldaten') : t('Verbunden mit: {server} ({protocol})', { server: account.serverUrl.replace(/^https?:\/\//, ''), protocol: account.protocol === 'imap' ? 'IMAP' : 'JMAP' })}</span>}
       </div>
 
       {error && (
@@ -1296,6 +1305,7 @@ export function App() {
           onAddAccount={() => setDialog({ kind: 'account' })}
           onImport={(id) => { setBackstage(null); setDialog({ kind: 'import', targetId: id }); }}
           onRemoveAccount={removeAccount}
+          onTransfer={(mode) => setDialog({ kind: 'transfer', mode })}
         />
       )}
 
@@ -1339,7 +1349,16 @@ export function App() {
         <AccountDialog
           first={booted && accounts.length === 0}
           onAdd={addAccount}
+          onTransfer={() => setDialog({ kind: 'transfer', mode: 'import' })}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'transfer' && (
+        <TransferDialog
+          mode={dialog.mode}
+          onClose={() => setDialog(null)}
+          // Konten, Einstellungen und Regeln stehen an vielen Stellen im Speicher; ein neu geladenes Fenster liest alles frisch ein.
+          onImported={() => window.location.reload()}
         />
       )}
       {dialog?.kind === 'prompt' && <PromptDialog {...dialog} onClose={() => setDialog(null)} />}

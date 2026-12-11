@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, net, safeStorage, shell } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DiskCache, isConnectionError } from './cache';
 import type { MailClient } from './client';
 import { discover } from './discover';
 import { setLang, t } from './i18n';
@@ -9,8 +10,9 @@ import { ImapClient } from './imap';
 import { openDirectory, openFiles } from './files';
 import { runImport, type ImportSource } from './import';
 import { JmapClient, normalizeUrl } from './jmap';
+import { exportableData, mergeBundle, seal, unseal, type Bundle, type ExportedAccount } from './transfer';
 import { checkUpdate, downloadAndRun, REPOSITORY } from './update';
-import type { AccountInfo, Attachment, Draft, ImportRequest, ListOptions, NewAccount, ServerSettings, UpdateInfo } from '../src/backend/types';
+import type { AccountInfo, Attachment, Draft, Folder, ImportRequest, ListOptions, ListResult, MessageFull, NewAccount, ServerSettings, TransferSummary, UpdateInfo } from '../src/backend/types';
 
 interface StoredAccount extends AccountInfo {
   settings: ServerSettings;
@@ -28,6 +30,87 @@ let importCancelled = false;
 const sessionPasswords = new Map<string, string>();
 
 const file = (name: string) => path.join(app.getPath('userData'), name);
+
+/** Exportdateien mit Konten, die für einen Import gewählt sind. */
+const transferFiles = new Map<string, string>();
+
+// ---- Zwischenspeicher für die Arbeit ohne Verbindung -----------------------
+const cache = new DiskCache(file('zwischenspeicher'));
+/** Je Konto: wann zuletzt ein Aufruf an der Verbindung gescheitert ist. Kein Eintrag, solange der Server antwortet. */
+const offlineSince = new Map<string, number>();
+/** So lange nach einem gescheiterten Versuch antwortet der Zwischenspeicher sofort, statt wieder auf den Server zu warten. */
+const RETRY_AFTER_MS = 20_000;
+
+/**
+ * Die Oberfläche zeigt in der Statusleiste, wenn der Stand aus dem Zwischenspeicher kommt.
+ * Gemeldet wird bei jedem Aufruf: Ein neu geladenes Fenster kennt den Stand sonst nicht.
+ */
+function setOffline(accountId: string, next: boolean): void {
+  if (!next) offlineSince.delete(accountId);
+  else if (!offlineSince.has(accountId)) offlineSince.set(accountId, Date.now());
+  win?.webContents.send('freelook:offline', [...offlineSince.keys()]);
+}
+
+/**
+ * Fragt den Server und merkt sich die Antwort. Ist er nicht erreichbar, kommt
+ * die zuletzt gemerkte Antwort zurück. Andere Fehler (falsches Kennwort,
+ * gelöschte Nachricht) bleiben Fehler.
+ */
+async function cached<T>(accountId: string, kind: string, key: string, load: () => Promise<T>): Promise<T> {
+  if (Date.now() - (offlineSince.get(accountId) || 0) < RETRY_AFTER_MS) {
+    const stored = cache.get<T>(accountId, kind, key);
+    if (stored !== null) {
+      setOffline(accountId, true);
+      return stored;
+    }
+  }
+  try {
+    const value = await load();
+    cache.put(accountId, kind, key, value);
+    setOffline(accountId, false);
+    return value;
+  } catch (err) {
+    if (!net.isOnline() || isConnectionError(err)) {
+      const stored = cache.get<T>(accountId, kind, key);
+      setOffline(accountId, true);
+      // Nach der Wartezeit soll der nächste Aufruf den Server wieder versuchen.
+      offlineSince.set(accountId, Date.now());
+      if (stored !== null) return stored;
+      if (kind === 'list') throw new Error(t('Keine Verbindung zum Mailserver. Dieser Ordner wurde noch nicht geladen und ist deshalb ohne Verbindung nicht sichtbar.'));
+      if (kind === 'message') throw new Error(t('Keine Verbindung zum Mailserver. Diese Nachricht wurde noch nicht geladen und ist deshalb ohne Verbindung nicht lesbar.'));
+    }
+    throw err;
+  }
+}
+
+/** Nachrichten bis zu dieser Größe holt FreeLook im Hintergrund, damit sie ohne Verbindung lesbar sind. */
+const PREFETCH_MAX_BYTES = 3 * 1024 * 1024;
+const prefetchQueue: { accountId: string; id: string }[] = [];
+let prefetching = false;
+
+/** Lädt die Inhalte der gerade gelisteten Nachrichten nach, eine nach der anderen, damit die Arbeit im Vordergrund Vorrang behält. */
+function prefetch(accountId: string, result: ListResult): void {
+  for (const item of result.items) {
+    if (item.size > PREFETCH_MAX_BYTES || cache.has(accountId, 'message', item.id)) continue;
+    if (!prefetchQueue.some((q) => q.accountId === accountId && q.id === item.id)) prefetchQueue.push({ accountId, id: item.id });
+  }
+  if (prefetching) return;
+  prefetching = true;
+  void (async () => {
+    while (prefetchQueue.length) {
+      const next = prefetchQueue.shift()!;
+      try {
+        if (!clients.has(next.accountId)) continue;
+        cache.put(next.accountId, 'message', next.id, await client(next.accountId).message(next.id));
+      } catch (err) {
+        // Ohne Verbindung hat der Rest keinen Sinn; beim nächsten Laden der Liste geht es weiter.
+        if (!net.isOnline() || isConnectionError(err)) prefetchQueue.length = 0;
+      }
+      await new Promise((done) => setTimeout(done, 150));
+    }
+    prefetching = false;
+  })();
+}
 
 /**
  * Protokoll für die Testphase: jeder gescheiterte Aufruf mit Zeit und Meldung.
@@ -195,11 +278,28 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     clients.get(accountId)?.close();
     clients.delete(accountId);
     sessionPasswords.delete(accountId);
+    offlineSince.delete(accountId);
+    cache.drop(accountId);
   },
 
-  folders: async (accountId: string) => client(accountId).folders(),
-  messages: async (accountId: string, folderId: string, options: ListOptions) => client(accountId).messages(folderId, options),
-  message: async (accountId: string, id: string) => client(accountId).message(id),
+  folders: async (accountId: string) => cached<Folder[]>(accountId, 'folders', '', () => client(accountId).folders()),
+
+  async messages(accountId: string, folderId: string, options: ListOptions) {
+    // Suchergebnisse werden nicht gemerkt; ohne Verbindung gibt es die Liste des Ordners, wie sie zuletzt aussah.
+    if (options.search) return client(accountId).messages(folderId, options);
+    const key = `${folderId}\n${options.unreadOnly ? 'u' : 'a'}\n${options.sort ? `${options.sort.by}${options.sort.ascending ? '+' : '-'}` : ''}`;
+    let live = false;
+    const result = await cached<ListResult>(accountId, 'list', key, async () => {
+      const fresh = await client(accountId).messages(folderId, options);
+      live = true;
+      return fresh;
+    });
+    if (live) prefetch(accountId, result);
+    // Aus dem Zwischenspeicher gibt es nur, was damals geladen war; mehr lässt sich nicht nachladen.
+    return live ? result : { items: result.items, total: result.items.length };
+  },
+
+  message: async (accountId: string, id: string) => cached<MessageFull>(accountId, 'message', id, () => client(accountId).message(id)),
   setFlags: async (accountId: string, ids: string[], flags: { seen?: boolean; flagged?: boolean }) => client(accountId).setFlags(ids, flags),
   setCategories: async (accountId: string, ids: string[], add: string[], remove: string[]) => client(accountId).setCategories(ids, add, remove),
   move: async (accountId: string, ids: string[], folderId: string) => client(accountId).move(ids, folderId),
@@ -213,8 +313,11 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
   deleteFolder: async (accountId: string, folderId: string) => client(accountId).deleteFolder(folderId),
 
   async blobDataUrl(accountId: string, blobId: string, type: string) {
-    const data = await client(accountId).download(blobId, 'inhalt', type);
-    return `data:${type || 'application/octet-stream'};base64,${data.toString('base64')}`;
+    // Eingebettete Bilder gehören zum Inhalt einer Nachricht und sollen ohne Verbindung ebenfalls erscheinen.
+    return cached<string>(accountId, 'blob', blobId, async () => {
+      const data = await client(accountId).download(blobId, 'inhalt', type);
+      return `data:${type || 'application/octet-stream'};base64,${data.toString('base64')}`;
+    });
   },
 
   async saveAttachment(accountId: string, attachment: Attachment) {
@@ -390,6 +493,80 @@ const api: Record<string, (...args: any[]) => Promise<unknown>> = {
     importCancelled = true;
   },
 
+  /**
+   * Schreibt alle Konten samt Kennwörtern und die lokalen Daten in eine Datei,
+   * verschlüsselt mit dem Kennwort, das der Nutzer dafür vergibt. Liefert den
+   * Namen der Datei oder null, wenn er abbricht.
+   */
+  async exportAccounts(password: string) {
+    if (!win) return null;
+    const accounts = loadAccounts();
+    if (!accounts.length) throw new Error(t('Es gibt noch kein Konto, das sich exportieren ließe.'));
+    const exported: ExportedAccount[] = accounts.map(({ secret: _secret, ...rest }) => {
+      let plain: string | null = null;
+      try {
+        plain = passwordOf({ ...rest, secret: _secret });
+      } catch {
+        /* Ohne gespeichertes Kennwort wandert das Konto ohne Kennwort in die Datei. */
+      }
+      return { ...rest, password: plain };
+    });
+    const bundle: Bundle = {
+      created: new Date().toISOString(),
+      app: app.getVersion(),
+      accounts: exported,
+      data: exportableData(readJson<Record<string, unknown>>('daten.json', {})),
+    };
+    // Erst verschlüsseln: Ein zu kurzes Kennwort soll auffallen, bevor nach dem Speicherort gefragt wird.
+    const sealed = seal(bundle, password);
+    const choice = await dialog.showSaveDialog(win, {
+      title: t('Konten exportieren'),
+      defaultPath: path.join(app.getPath('documents'), `FreeLook-Konten-${new Date().toISOString().slice(0, 10)}.freelook`),
+      filters: [{ name: t('FreeLook-Konten'), extensions: ['freelook'] }],
+    });
+    if (choice.canceled || !choice.filePath) return null;
+    fs.writeFileSync(choice.filePath, sealed, 'utf8');
+    log(`Konten exportiert: ${accounts.length}`);
+    return path.basename(choice.filePath);
+  },
+
+  /** Lässt den Nutzer eine Exportdatei mit Konten wählen. Gelesen wird sie erst mit dem Kennwort. */
+  async openAccountsFile() {
+    if (!win) return null;
+    const choice = await dialog.showOpenDialog(win, {
+      title: t('Exportdatei mit Konten wählen'),
+      properties: ['openFile'],
+      filters: [{ name: t('FreeLook-Konten'), extensions: ['freelook'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
+    });
+    if (choice.canceled || !choice.filePaths.length) return null;
+    const token = randomUUID();
+    transferFiles.set(token, choice.filePaths[0]);
+    return { token, name: path.basename(choice.filePaths[0]) };
+  },
+
+  /** Legt an, was in der Exportdatei steht: Konten mit Kennwörtern, dazu Einstellungen, Signaturen, Regeln und die lokalen Daten. */
+  async importAccounts(token: string, password: string): Promise<TransferSummary> {
+    const source = transferFiles.get(token);
+    if (!source) throw new Error(t('Die Exportdatei ist nicht mehr gewählt. Bitte noch einmal wählen.'));
+    if (fs.statSync(source).size > 200 * 1024 * 1024) throw new Error(t('Das ist keine Exportdatei von FreeLook.'));
+    const bundle = unseal<Bundle>(fs.readFileSync(source, 'utf8'), password);
+    if (!bundle || !Array.isArray(bundle.accounts)) throw new Error(t('Das ist keine Exportdatei von FreeLook.'));
+    const existing = loadAccounts();
+    const plan = mergeBundle(existing, readJson<Record<string, unknown>>('daten.json', {}), bundle);
+    const canEncrypt = safeStorage.isEncryptionAvailable();
+    let withoutPassword = 0;
+    const added: StoredAccount[] = plan.add.map(({ password: plain, ...rest }) => {
+      if (!plain) withoutPassword++;
+      else if (!canEncrypt) sessionPasswords.set(rest.id, plain);
+      return { ...(rest as unknown as AccountInfo & { settings: ServerSettings }), secret: plain && canEncrypt ? safeStorage.encryptString(plain).toString('base64') : null };
+    });
+    writeJson('konten.json', [...existing, ...added]);
+    writeJson('daten.json', plan.data);
+    transferFiles.delete(token);
+    log(`Konten importiert: ${added.length} angelegt, ${plan.skipped.length} schon vorhanden`);
+    return { added: added.map((a) => a.email), skipped: plan.skipped, dataReplaced: plan.dataReplaced, withoutPassword };
+  },
+
   version: async () => app.getVersion(),
 
   checkUpdate: async () => checkUpdate(app.getVersion()),
@@ -525,6 +702,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     log(`FreeLook ${app.getVersion()} gestartet (${process.platform}, Electron ${process.versions.electron})`);
     Menu.setApplicationMenu(null);
+    cache.prune();
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

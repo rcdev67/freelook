@@ -47,6 +47,7 @@ const PATHS = {
   image: 'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M15.5 9v.01',
   user: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M4 21c0-4 4-6 8-6s8 2 8 6',
   download: 'M12 3v12 M7 10l5 5 5-5 M4 20h16',
+  upload: 'M12 15V3 M7 8l5-5 5 5 M4 20h16',
   star: 'M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z',
   file: 'M6 3h8l4 4v14H6z M14 3v4h4',
   today: 'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5 M10 13h4v4h-4z',

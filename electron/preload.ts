@@ -12,5 +12,8 @@ contextBridge.exposeInMainWorld('freelook', {
   onImport: (handler: (progress: unknown) => void) => {
     ipcRenderer.on('freelook:import', (_event, progress) => handler(progress));
   },
+  onOffline: (handler: (accountIds: string[]) => void) => {
+    ipcRenderer.on('freelook:offline', (_event, accountIds: string[]) => handler(accountIds));
+  },
   platform: process.platform,
 });

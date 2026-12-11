@@ -22,7 +22,7 @@ Version 3. Beiträge, Anregungen und Hilfe sind willkommen.
 FreeLook ist ein eigenständiges Projekt und steht in keiner Verbindung zu
 Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 
-## Stand (Version 0.6.1)
+## Stand (Version 0.7.0)
 
 **Vorhanden:**
 
@@ -64,6 +64,20 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   unter Datei oder Ordner → „Alte Mails importieren“. Ordner, Datum und
   Gelesen-Status bleiben erhalten; ein wiederholter Lauf überspringt, was
   schon importiert ist.
+- **Konten mitnehmen:** Datei → Informationen → „Konten exportieren“ schreibt
+  alle Konten mit Kennwörtern, Signaturen, Regeln, Einstellungen und den
+  lokalen Daten (Kontakte, Termine, Aufgaben) in eine Datei. Sie ist mit einem
+  Kennwort verschlüsselt, das beim Export vergeben wird (AES-256-GCM, Schlüssel
+  über scrypt). Auf einem anderen Rechner legt „Konten importieren“ daraus
+  alles wieder an – auch gleich im Begrüßungsdialog. Gibt es dort schon
+  Konten, kommen nur die fehlenden dazu.
+- **Ohne Verbindung lesen:** Ordner, Listen und die Inhalte der Nachrichten,
+  die FreeLook einmal geladen hat, bleiben in einem Zwischenspeicher auf dem
+  Rechner und sind ohne Verbindung weiter lesbar; die Inhalte der gelisteten
+  Nachrichten (bis 3 MB) holt FreeLook dafür im Hintergrund. Die Statusleiste
+  zeigt „Offline“. Ein Ordner, der noch nie geöffnet war, bleibt ohne
+  Verbindung leer; schreiben, verschieben und löschen geht erst wieder mit
+  Verbindung.
 - **Anhänge:** anfügen (auch per Ziehen oder aus der Zwischenablage), einzeln
   oder alle auf einmal speichern, Vorschau für Bilder, Textdateien und PDF,
   Erinnerung vor dem Senden, wenn der Text einen Anhang erwähnt und keiner
@@ -102,21 +116,20 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
 **Fehlt noch** (in dieser Reihenfolge geplant):
 
 1. Test gegen echte Postfächer (IMAP-Anbieter, JMAP-Server)
-2. Konten exportieren und importieren: Alle eingerichteten Konten in eine
-   Datei schreiben und auf einem anderen Rechner nach der Installation von
-   FreeLook wieder einlesen, sodass dort dieselben Konten vorhanden sind
-3. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
+2. Kalender und Kontakte mit dem Server abgleichen, über CalDAV und CardDAV
    (und JMAP, wo ein Server es anbietet)
-4. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard)
-5. Verschlüsselung und Signatur (OpenPGP, S/MIME)
-6. Offline-Speicher: lesen und schreiben ohne Verbindung
-7. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
+3. Umzugshilfe für Termine und Kontakte (aus Outlook-Datendatei, ICS, vCard)
+4. Verschlüsselung und Signatur (OpenPGP, S/MIME)
+5. Vollständiger Offline-Speicher: alle Ordner ohne Verbindung, dazu
+   schreiben, verschieben und löschen, das beim nächsten Verbinden nachgeholt
+   wird (lesen geht schon, siehe oben)
+6. Regeln und Abwesenheitsnotiz auf dem Server (Sieve), Vorschau für
    Office-Dateien, Nachrichten in eigenen Fenstern, Besprechungsanfragen
-8. Anmeldung über OAuth für IMAP, als Brücke während eines Umzugs (kein Muss)
-9. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
+7. Anmeldung über OAuth für IMAP, als Brücke während eines Umzugs (kein Muss)
+8. Eine Plugin-Schnittstelle, über die sich Funktionen anderer Programme und
    zusätzliche Funktionen einfach einbinden lassen
-10. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
-11. Weitere Sprachen
+9. Paket für macOS, echte Linux-Pakete (AppImage, .deb), signierter Installer
+10. Weitere Sprachen
 
 **Nicht vorgesehen:** eine Anbindung an Microsoft Exchange. Warum, steht unter
 „Entscheidungen“.
@@ -212,6 +225,8 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `electron/imap.ts` | Anbindung über IMAP und SMTP |
 | `electron/files.ts` | Liest Exportdateien anderer Mail-Programme: Outlook (.pst), mbox, .eml |
 | `electron/import.ts` | Lädt die Ordner einer Exportdatei in ein Konto |
+| `electron/cache.ts` | Zwischenspeicher auf der Platte, damit Geladenes ohne Verbindung lesbar bleibt |
+| `electron/transfer.ts` | Export und Import der Konten: Verschlüsselung der Datei, Zusammenführen beim Import |
 | `electron/discover.ts` | Ermittelt die Server aus der E-Mail-Adresse |
 | `electron/preload.ts` | Die einzige Brücke zwischen Oberfläche und Hauptprozess |
 | `src/backend/types.ts` | Die Schnittstelle `Backend`, die die Oberfläche kennt |
@@ -232,6 +247,7 @@ hat npm das Installationsskript von Electron nicht ausgeführt. Dann einmal
 | `tools/make-icon.py` | Erzeugt das Programmsymbol in `build/` |
 | `electron/update.ts` | Sucht nach einer neueren Fassung und richtet sie ein |
 | `tools/test-update.ts` | Prüft die Auswertung der Update-Suche (`npm run test:update`) |
+| `tools/test-transfer.ts` | Prüft Export/Import der Konten und den Zwischenspeicher (`npm run test:transfer`) |
 | `tools/test-imap.ts` | Prüft die IMAP/SMTP-Anbindung gegen Testserver (`npm run test:imap`) |
 
 Die Oberfläche spricht ausschließlich mit der Schnittstelle `Backend`. Im

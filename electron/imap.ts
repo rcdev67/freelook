@@ -192,7 +192,8 @@ export class ImapClient implements MailClient {
       return new Error(t('Der Server {host} hat die Anmeldung abgelehnt. Benutzername und Kennwort prüfen.', { host }));
     }
     const cause = err?.code || err?.responseText || err?.message || t('unbekannt');
-    return new Error(t('Der Server {host} ist nicht erreichbar ({cause}).', { host, cause: String(cause) }));
+    // Der ursprüngliche Fehler bleibt angehängt: Daran erkennt der Zwischenspeicher, ob die Verbindung fehlt.
+    return Object.assign(new Error(t('Der Server {host} ist nicht erreichbar ({cause}).', { host, cause: String(cause) })), { cause: err });
   }
 
   private create(): ImapFlow {

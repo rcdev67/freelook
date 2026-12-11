@@ -75,6 +75,8 @@ export function AccountDialog(props: {
   first: boolean;
   /** Legt das Konto an. Mit importAfter öffnet sich danach der Import alter Mails für dieses Konto. */
   onAdd: (account: NewAccount, importAfter: boolean) => Promise<void>;
+  /** Öffnet den Import von Konten aus einer Exportdatei von FreeLook. */
+  onTransfer: () => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
@@ -188,6 +190,7 @@ export function AccountDialog(props: {
       <div className="account-links">
         <button onClick={() => setAdvanced((a) => !a)}><Icon name={advanced ? 'chevronDown' : 'chevronRight'} size={12} /> {t('Servereinstellungen von Hand')}</button>
         <button onClick={() => setHelp((h) => !h)}><Icon name={help ? 'chevronDown' : 'chevronRight'} size={12} /> {t('Hilfe zur Anmeldung')}</button>
+        <button onClick={props.onTransfer} title={t('Konten übernehmen, die FreeLook auf einem anderen Rechner exportiert hat')}><Icon name="download" size={12} /> {t('Konten aus FreeLook-Export übernehmen')}</button>
       </div>
 
       {help && (

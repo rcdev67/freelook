@@ -21,7 +21,7 @@ version 3. Contributions, ideas and help are welcome.
 FreeLook is an independent project and is not affiliated with Microsoft.
 Outlook is a trademark of Microsoft Corporation.
 
-## Status (version 0.6.1)
+## Status (version 0.7.0)
 
 **Available:**
 
@@ -60,6 +60,19 @@ Outlook is a trademark of Microsoft Corporation.
   Available when you set up an account and later under File or Folder →
   “Import Old Mail”. Folders, date and read status are kept; a repeated run
   skips what has already been imported.
+- **Taking accounts along:** File → Info → “Export accounts” writes all
+  accounts with passwords, signatures, rules, settings and the local data
+  (contacts, appointments, tasks) to a file. It is encrypted with a password
+  set at export (AES-256-GCM, key derived with scrypt). On another computer
+  “Import accounts” sets everything up again from it – also right from the
+  welcome dialog. If accounts already exist there, only the missing ones are
+  added.
+- **Reading without a connection:** folders, lists and the content of
+  messages FreeLook has loaded once stay in a cache on the computer and remain
+  readable without a connection; FreeLook fetches the content of the listed
+  messages (up to 3 MB) in the background for this. The status bar shows
+  “Offline”. A folder that has never been opened stays empty without a
+  connection; writing, moving and deleting need a connection again.
 - **Attachments:** attach (also by dragging or from the clipboard), save one
   by one or all at once, preview for pictures, text files and PDF, a reminder
   before sending when the text mentions an attachment and none is attached, a
@@ -97,23 +110,22 @@ Outlook is a trademark of Microsoft Corporation.
 **Still missing** (planned in this order):
 
 1. Testing against real mailboxes (IMAP providers, JMAP servers)
-2. Exporting and importing accounts: write all accounts that are set up to a
-   file and read it in again on another computer after installing FreeLook,
-   so that the same accounts exist there
-3. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
+2. Syncing calendar and contacts with the server over CalDAV and CardDAV (and
    JMAP where a server offers it)
-4. Migration help for appointments and contacts (from Outlook data file, ICS,
+3. Migration help for appointments and contacts (from Outlook data file, ICS,
    vCard)
-5. Encryption and signing (OpenPGP, S/MIME)
-6. Offline storage: reading and writing without a connection
-7. Rules and out-of-office reply on the server (Sieve), preview for Office
+4. Encryption and signing (OpenPGP, S/MIME)
+5. Full offline storage: all folders without a connection, plus writing,
+   moving and deleting that is caught up on the next connection (reading
+   already works, see above)
+6. Rules and out-of-office reply on the server (Sieve), preview for Office
    files, messages in windows of their own, meeting requests
-8. Sign-in over OAuth for IMAP, as a bridge during a migration (not a must)
-9. A plugin interface that makes it easy to integrate functions of other
+7. Sign-in over OAuth for IMAP, as a bridge during a migration (not a must)
+8. A plugin interface that makes it easy to integrate functions of other
    programs and additional functions
-10. A package for macOS, real Linux packages (AppImage, .deb), a signed
+9. A package for macOS, real Linux packages (AppImage, .deb), a signed
    installer
-11. Further languages
+10. Further languages
 
 **Not planned:** a connection to Microsoft Exchange. The reasons are under
 “Decisions”.
@@ -207,6 +219,8 @@ npm did not run Electron’s install script. In that case run
 | `electron/imap.ts` | Connection over IMAP and SMTP |
 | `electron/files.ts` | Reads export files of other mail programs: Outlook (.pst), mbox, .eml |
 | `electron/import.ts` | Loads the folders of an export file into an account |
+| `electron/cache.ts` | Cache on disk so that what was loaded stays readable without a connection |
+| `electron/transfer.ts` | Export and import of accounts: encryption of the file, merging on import |
 | `electron/discover.ts` | Works out the servers from the email address |
 | `electron/preload.ts` | The only bridge between interface and main process |
 | `src/backend/types.ts` | The `Backend` interface the user interface knows |
@@ -227,6 +241,7 @@ npm did not run Electron’s install script. In that case run
 | `tools/make-icon.py` | Generates the program icon in `build/` |
 | `electron/update.ts` | Checks for a newer version and installs it |
 | `tools/test-update.ts` | Tests how the update check is evaluated (`npm run test:update`) |
+| `tools/test-transfer.ts` | Tests export/import of accounts and the cache (`npm run test:transfer`) |
 | `tools/test-imap.ts` | Tests the IMAP/SMTP connection against test servers (`npm run test:imap`) |
 
 The interface talks only to the `Backend` interface. In the main process JMAP

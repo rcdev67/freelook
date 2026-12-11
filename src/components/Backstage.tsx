@@ -44,6 +44,8 @@ export function Backstage(props: {
   /** Öffnet den Dialog, der die Post eines anderen Kontos übernimmt. */
   onImport: (accountId?: string) => void;
   onRemoveAccount: (account: AccountInfo) => void;
+  /** Öffnet den Export oder Import aller Konten. */
+  onTransfer: (mode: 'export' | 'import') => void;
 }) {
   const { settings } = props;
   const [page, setPage] = useState<Page>(props.page);
@@ -81,6 +83,12 @@ export function Backstage(props: {
             ))}
             {real.length === 0 && <p className="backstage-text">{t('Noch ist kein Postfach verbunden.')}</p>}
             <button className="button is-primary backstage-add" onClick={props.onAddAccount}><Icon name="plus" size={14} /> {t('Konto hinzufügen')}</button>
+            <h2 className="backstage-sub">{t('Konten auf einen anderen Rechner mitnehmen')}</h2>
+            <p className="backstage-text">{t('Der Export schreibt alle Konten mit Kennwörtern, Signaturen, Regeln und Einstellungen in eine Datei, die mit einem eigenen Kennwort geschützt ist. Auf dem anderen Rechner legt der Import daraus alles wieder an.')}</p>
+            <div className="backstage-buttons">
+              <button className="button" onClick={() => props.onTransfer('export')} disabled={real.length === 0}><Icon name="upload" size={14} /> {t('Konten exportieren …')}</button>
+              <button className="button" onClick={() => props.onTransfer('import')}><Icon name="download" size={14} /> {t('Konten importieren …')}</button>
+            </div>
             <p className="backstage-text backstage-hint">{t('Was im Postfach auf dem Mailserver liegt, zeigt FreeLook von selbst an. „Alte Mails importieren“ lädt zusätzlich Post in das Konto, die nur noch in einer Exportdatei Ihres bisherigen Mail-Programms liegt (Outlook, Thunderbird und andere).')}</p>
           </>
         )}
