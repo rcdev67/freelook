@@ -107,6 +107,7 @@ Microsoft. Outlook ist eine Marke der Microsoft Corporation.
   eine Änderung von anderswo wird nie unbemerkt überschrieben. Serientermine
   werden angezeigt und lassen sich als Ganzes löschen, aber noch nicht
   anlegen oder ändern. Das Kennwort geht nur über https.
+  Schritt für Schritt für Nextcloud: [docs/nextcloud.md](docs/nextcloud.md).
 - **Besprechungen:** Stehen in einem Termin Teilnehmer, verschickt FreeLook
   beim Speichern die Einladung, bei einer Änderung die neue Fassung und beim
   Löschen die Absage – als Mail mit Kalenderteil, wie Outlook, Thunderbird

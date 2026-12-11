@@ -102,6 +102,7 @@ Outlook is a trademark of Microsoft Corporation.
   change made elsewhere is never overwritten unnoticed. Recurring
   appointments are shown and can be deleted as a whole, but cannot be created
   or changed yet. The password only travels over https.
+  Step by step for Nextcloud: [docs/nextcloud.en.md](docs/nextcloud.en.md).
 - **Meetings:** if an appointment has attendees, FreeLook sends the
   invitation when saving, the new version on a change and the cancellation
   on deleting – as a mail with a calendar part, as Outlook, Thunderbird and
