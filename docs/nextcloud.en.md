@@ -10,8 +10,8 @@ The names of the menu items come from an English Nextcloud; depending on the
 version some items are called slightly differently.
 
 > **Status:** the connection has been tested against a test server and
-> against Radicale. Experience with Nextcloud will be added here as soon as
-> there is some.
+> against Radicale. With a Nextcloud (rented from a provider) connecting by
+> this guide has worked; further experience will be added here.
 
 ## What you need
 
@@ -54,9 +54,14 @@ password stays out of FreeLook and the access can be withdrawn on its own.
 With two-step sign-in switched on this is the only way:
 
 1. Click your picture at the top right → *Personal settings* → *Security*.
-2. Under “Devices & sessions” enter a name such as “FreeLook” and choose
-   “Create new app password”.
+2. Scroll all the way down: “Password” and “Two-factor authentication” come
+   first, “Devices & sessions” with the list of signed-in devices only below
+   them. Under that list enter a name such as “FreeLook” in the “App name”
+   field and choose “Create new app password”.
 3. Copy the password shown. Nextcloud shows it only this once.
+
+The page can also be opened directly: the address of the Nextcloud followed
+by `/settings/user/security`.
 
 If you administer the Nextcloud yourself, you see two items called *Security*
 on the left: one at the top under “Personal” and one further down under
@@ -114,6 +119,15 @@ exports contacts in bulk only as CSV, which the Nextcloud does not read; as
 exports address books directly as vCard.
 
 After the import everything appears in FreeLook on the next sync.
+
+## If the mailbox is still about to move
+
+In FreeLook the connection to the Nextcloud belongs to a mail account, but
+the appointments and contacts themselves live in the Nextcloud. If you are
+moving from another system to an IMAP mailbox, you can therefore set up the
+new account in FreeLook before switching over and connect the Nextcloud to
+it. Appointments and contacts work right away; meeting requests only arrive
+once mail lands in the new mailbox.
 
 ## Meetings
 

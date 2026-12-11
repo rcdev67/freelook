@@ -10,8 +10,9 @@ Die Namen der Menüpunkte stammen aus einer deutschen Nextcloud; je nach
 Fassung heißen einzelne Punkte etwas anders.
 
 > **Stand:** Die Anbindung ist gegen einen Testserver und gegen Radicale
-> geprüft. Erfahrungen mit Nextcloud werden hier nachgetragen, sobald sie
-> vorliegen.
+> geprüft. Mit einer Nextcloud (bei einem Anbieter gemietet) hat das
+> Verbinden nach dieser Anleitung geklappt; weitere Erfahrungen werden hier
+> nachgetragen.
 
 ## Was Sie brauchen
 
@@ -59,9 +60,15 @@ so:
 
 1. Oben rechts auf das eigene Bild → *Persönliche Einstellungen* →
    *Sicherheit*.
-2. Unter „Geräte & Sitzungen“ einen Namen eintragen, etwa „FreeLook“, und
-   „Neues App-Passwort erstellen“ wählen.
+2. Ganz nach unten scrollen: Oben stehen „Passwort“ und
+   „Zwei-Faktor-Authentifizierung“, erst darunter „Geräte & Sitzungen“ mit
+   der Liste der angemeldeten Geräte. Unter dieser Liste im Feld „App-Name“
+   einen Namen eintragen, etwa „FreeLook“, und „Neues App-Passwort
+   erstellen“ wählen.
 3. Das angezeigte Passwort kopieren. Nextcloud zeigt es nur dieses eine Mal.
+
+Die Seite lässt sich auch direkt aufrufen: die Adresse der Nextcloud,
+gefolgt von `/settings/user/security`.
 
 Wer die Nextcloud selbst verwaltet, sieht links zwei Punkte namens
 *Sicherheit*: einen oben unter „Persönlich“ und einen unten unter
@@ -121,6 +128,15 @@ weiterleiten* → *Als Visitenkarte*. Thunderbird exportiert Adressbücher
 direkt als vCard.
 
 Nach dem Import erscheint alles beim nächsten Abgleich in FreeLook.
+
+## Wenn das Postfach erst noch umzieht
+
+Die Verbindung zur Nextcloud hängt in FreeLook an einem Mailkonto, die
+Termine und Kontakte selbst liegen aber in der Nextcloud. Wer gerade von
+einem anderen System zu einem IMAP-Postfach wechselt, kann das neue Konto
+deshalb schon vor dem Umschalten in FreeLook anlegen und die Nextcloud daran
+verbinden. Termine und Kontakte gehen sofort; Besprechungsanfragen kommen
+erst an, wenn die Post im neuen Postfach landet.
 
 ## Besprechungen
 
