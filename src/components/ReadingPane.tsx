@@ -4,7 +4,7 @@ import type { Attachment, CalEvent, EmbeddedMessage, Invite, InviteAnswer, Messa
 import { MAIL_CATEGORIES } from '../categories';
 import { locale, t } from '../i18n';
 import { Icon } from '../icons';
-import { avatarColor, displayName, escapeHtml, formatAddresses, formatLong, formatSize, hasRemoteContent, initials, sanitize, textToHtml } from '../util';
+import { avatarColor, displayName, escapeHtml, formatAddresses, formatLong, formatSize, hasRemoteContent, initials, sanitizeMail, textToHtml } from '../util';
 import { ContextMenu, Modal, type MenuItem } from './Dialogs';
 
 /**
@@ -82,7 +82,7 @@ function embeddedHtml(message: EmbeddedMessage): string {
     line(t('An:'), formatAddresses(message.to)) + line(t('Cc:'), formatAddresses(message.cc)) + line(t('Betreff:'), message.subject) +
     line(t('Anlagen:'), message.attachments.join('; '));
   return `<div class="fl-embedded"><div class="fl-embedded-title">${escapeHtml(t('Angehängte Nachricht'))}</div><div class="fl-embedded-head">${head}</div>` +
-    `${sanitize(message.html ?? textToHtml(message.text || ''))}</div>`;
+    `${sanitizeMail(message.html ?? textToHtml(message.text || ''))}</div>`;
 }
 
 /** Was statt eines leeren Lesebereichs steht, wenn eine Nachricht keinen Text hat. */
@@ -333,7 +333,7 @@ export function ReadingPane(props: {
 
   const clean = useMemo(() => {
     if (!message) return '';
-    const main = sanitize(message.html ?? textToHtml(message.text || ''));
+    const main = sanitizeMail(message.html ?? textToHtml(message.text || ''));
     const attached = (message.embedded || []).map(embeddedHtml).join('');
     if (!isBlank(main)) return main + attached;
     // Kein Text: lieber die angehängte Nachricht oder ein Hinweis als eine leere weiße Fläche.

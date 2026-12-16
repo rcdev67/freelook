@@ -154,6 +154,22 @@ export function sanitize(html: string): string {
   });
 }
 
+/**
+ * Bereinigt eine Nachricht für den Lesebereich. Outlook schreibt seine
+ * Stilvorlage in Kommentarzeichen (<style><!-- … --></style>); DOMPurify wirft
+ * eine solche Vorlage ganz weg, weil in ihrem Text „<!“ steht. Ohne sie fehlt
+ * etwa „p.MsoNormal { margin: 0 }“, und jede Zeile bekommt den großen Abstand
+ * eines gewöhnlichen Absatzes. Die Kommentarzeichen haben in CSS keine
+ * Bedeutung und werden deshalb vorher entfernt.
+ *
+ * Nur für den abgeschotteten Rahmen: Im Dokument der App selbst (Verfassen)
+ * würde die Vorlage der Mail die ganze Oberfläche umgestalten.
+ */
+export function sanitizeMail(html: string): string {
+  const unwrapped = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_all, open: string, css: string, close: string) => open + css.replace(/<!--|-->/g, '') + close);
+  return sanitize(unwrapped);
+}
+
 /** Entfernt Bilder aus dem Netz, damit ein Zitat beim Antworten nichts nachlädt. */
 export function stripRemoteImages(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
