@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent, type MutableRefObject } from 'react';
 import { backend } from '../backend';
-import type { Attachment, CalEvent, Invite, InviteAnswer, MessageFull } from '../backend/types';
+import type { Attachment, CalEvent, EmbeddedMessage, Invite, InviteAnswer, MessageFull } from '../backend/types';
 import { MAIL_CATEGORIES } from '../categories';
 import { locale, t } from '../i18n';
 import { Icon } from '../icons';
@@ -25,7 +25,72 @@ function frameDocument(html: string, allowRemote: boolean): string {
   pre { white-space: pre-wrap; }
   a { color: #0f6cbd; }
   table { max-width: 100%; }
+  .fl-note { color: #616161; font-style: italic; margin: 12px 0; }
+  .fl-embedded { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d1d1d1; }
+  .fl-embedded:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .fl-embedded-title { font-weight: 600; color: #424242; margin-bottom: 8px; }
+  .fl-embedded-head { margin-bottom: 12px; padding: 8px 12px; border-left: 3px solid #0f6cbd; background: #f5f5f5; font-size: 13px; }
+  .fl-embedded-head b { display: inline-block; min-width: 5.5em; }
 </style></head><body>${html}</body></html>`;
+}
+
+/**
+ * Chromium nimmt keine Adresse über 2 MB an, auch keine data:-Adresse eines
+ * Bildes. Größere eingebettete Bilder – Fotos aus Outlook etwa – erschienen
+ * sonst als zerbrochenes Bild. Sie werden deshalb verkleinert eingesetzt.
+ */
+const URL_LIMIT = 1_900_000;
+
+async function fitImage(dataUrl: string): Promise<string> {
+  if (dataUrl.length <= URL_LIMIT) return dataUrl;
+  const comma = dataUrl.indexOf(',');
+  const type = dataUrl.slice(5, dataUrl.indexOf(';'));
+  const bytes = Uint8Array.from(atob(dataUrl.slice(comma + 1)), (c) => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes], { type }));
+  try {
+    let scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d')!;
+      // JPEG kennt keine Durchsichtigkeit; ein weißer Grund entspricht dem Lesebereich.
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const smaller = canvas.toDataURL('image/jpeg', 0.85);
+      if (smaller.length <= URL_LIMIT) return smaller;
+      scale *= 0.7;
+    }
+    return '';
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Ob ein Nachrichtentext nichts zu zeigen hat: kein Wort und kein Bild. */
+function isBlank(html: string): boolean {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('style, script, title').forEach((node) => node.remove());
+  return !doc.body.textContent?.trim() && !doc.body.querySelector('img, svg, video, hr');
+}
+
+/** Eine als Anlage mitgeschickte Nachricht, mit einem Kopf wie beim Weiterleiten. */
+function embeddedHtml(message: EmbeddedMessage): string {
+  const line = (label: string, value: string) => (value ? `<div><b>${escapeHtml(label)}</b> ${escapeHtml(value)}</div>` : '');
+  const head = line(t('Von:'), formatAddresses(message.from)) + line(t('Gesendet:'), message.date ? formatLong(message.date) : '') +
+    line(t('An:'), formatAddresses(message.to)) + line(t('Cc:'), formatAddresses(message.cc)) + line(t('Betreff:'), message.subject) +
+    line(t('Anlagen:'), message.attachments.join('; '));
+  return `<div class="fl-embedded"><div class="fl-embedded-title">${escapeHtml(t('Angehängte Nachricht'))}</div><div class="fl-embedded-head">${head}</div>` +
+    `${sanitize(message.html ?? textToHtml(message.text || ''))}</div>`;
+}
+
+/** Was statt eines leeren Lesebereichs steht, wenn eine Nachricht keinen Text hat. */
+function emptyNote(message: MessageFull): string {
+  if (message.attachments.some((a) => /^winmail\.dat$/i.test(a.name) || /ms-tnef/i.test(a.type))) {
+    return t('Der Text dieser Nachricht steckt in der Anlage „winmail.dat“. Dieses Format verschickt nur Outlook zusammen mit Exchange, und FreeLook kann es noch nicht lesen. Bitten Sie den Absender, Ihnen im Format HTML statt Rich-Text zu schreiben.');
+  }
+  return message.attachments.some((a) => !a.inline) ? t('Diese Nachricht enthält keinen Text, nur die Anlagen oben.') : t('Diese Nachricht enthält keinen Text.');
 }
 
 /** Bilder und Textdateien lassen sich gefahrlos in der App zeigen; alles andere wird nur gespeichert. */
@@ -51,12 +116,26 @@ function Preview(props: { accountId: string; attachment: Attachment; onSave: () 
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
+    let objectUrl = '';
     backend
       .blobDataUrl(props.accountId, attachment.blobId, attachment.type)
-      .then((url) => alive && setData(url))
+      .then((url) => {
+        if (!alive) return;
+        // Bilder über eine blob:-Adresse: Eine data:-Adresse über 2 MB nimmt Chromium nicht an, und Fotos sind oft größer.
+        if (kind === 'image') {
+          const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+          objectUrl = URL.createObjectURL(new Blob([bytes], { type: attachment.type }));
+          setData(objectUrl);
+        } else {
+          setData(url);
+        }
+      })
       .catch((e: Error) => alive && setError(e.message));
-    return () => { alive = false; };
-  }, [props.accountId, attachment]);
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [props.accountId, attachment, kind]);
 
   return (
     <Modal
@@ -237,11 +316,11 @@ export function ReadingPane(props: {
   useEffect(() => {
     if (!message?.html || !accountId) return;
     let alive = true;
-    const wanted = message.attachments.filter((a) => a.cid && a.type.startsWith('image/') && a.size < 5_000_000 && message.html!.includes('cid:' + a.cid));
+    const wanted = message.attachments.filter((a) => a.cid && a.type.startsWith('image/') && a.size < 30_000_000 && message.html!.includes('cid:' + a.cid));
     void Promise.all(
       wanted.map(async (a) => {
         try {
-          return [a.cid!, await backend.blobDataUrl(accountId, a.blobId, a.type)] as const;
+          return [a.cid!, await fitImage(await backend.blobDataUrl(accountId, a.blobId, a.type))] as const;
         } catch {
           return null;
         }
@@ -254,7 +333,11 @@ export function ReadingPane(props: {
 
   const clean = useMemo(() => {
     if (!message) return '';
-    return sanitize(message.html ?? textToHtml(message.text || ''));
+    const main = sanitize(message.html ?? textToHtml(message.text || ''));
+    const attached = (message.embedded || []).map(embeddedHtml).join('');
+    if (!isBlank(main)) return main + attached;
+    // Kein Text: lieber die angehängte Nachricht oder ein Hinweis als eine leere weiße Fläche.
+    return attached || `<p class="fl-note">${escapeHtml(emptyNote(message))}</p>`;
   }, [message]);
 
   const body = useMemo(() => {

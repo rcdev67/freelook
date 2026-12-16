@@ -111,6 +111,21 @@ export interface MessageFull extends MessageSummary {
   attachments: Attachment[];
   messageId: string[];
   references: string[];
+  /** Nachrichten, die als Anlage mitgeschickt wurden („als Anlage weiterleiten“); der Lesebereich zeigt sie unter dem Text. */
+  embedded?: EmbeddedMessage[];
+}
+
+/** Eine als Anlage mitgeschickte Nachricht, so weit sie sich im Lesebereich zeigen lässt. */
+export interface EmbeddedMessage {
+  subject: string;
+  from: Address[];
+  to: Address[];
+  cc: Address[];
+  date: string | null;
+  html: string | null;
+  text: string | null;
+  /** Die Namen ihrer eigenen Anlagen; speichern lässt sich die ganze Nachricht über ihre Anlage. */
+  attachments: string[];
 }
 
 export interface Draft {

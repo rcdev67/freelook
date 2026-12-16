@@ -205,6 +205,33 @@ async function main(): Promise<void> {
     assert.equal((await client.download(full.attachments[0].blobId)).toString('utf8'), 'a;b\r\n1;2\r\n');
     assert.match((await client.message(html.id)).html || '', /<b>Entwürfe<\/b>/);
 
+    step('Als Anlage weitergeleitete Nachricht');
+    // Outlook leitet so weiter: kein eigener Text, die ursprüngliche Nachricht steckt ganz als Anlage darin.
+    await client.createFolder('Weitergeleitet', null);
+    const forwarded = [
+      'From: Lena Wirth <lena@werkstatt.example>', 'To: Test <test@example.org>', 'Subject: WG: Angebot', 'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary="aussen"', '',
+      '--aussen', 'Content-Type: text/plain; charset=UTF-8', '', '',
+      '--aussen', 'Content-Type: message/rfc822', 'Content-Disposition: attachment; filename="Angebot.eml"', '',
+      'From: Roth <roth@roth-steuer.example>', 'To: Lena <lena@werkstatt.example>', 'Subject: Angebot', 'Date: Mon, 14 Dec 2026 08:00:00 +0100',
+      'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="innen"', '',
+      '--innen', 'Content-Type: text/html; charset=UTF-8', '', '<p>Das Angebot für Ihre Prüfung.</p>',
+      '--innen', 'Content-Type: application/pdf; name="Angebot.pdf"', 'Content-Disposition: attachment; filename="Angebot.pdf"', '', 'x',
+      '--innen--', '',
+      '--aussen--', '',
+    ].join('\r\n');
+    await client.appendRaw('Weitergeleitet', { source: Buffer.from(forwarded, 'utf8'), seen: true, flagged: false, answered: false, draft: false, categories: [], date: '2026-12-15T09:00:00.000Z' });
+    const wrapper = await client.message((await client.messages('Weitergeleitet', { position: 0, limit: 50 })).items[0].id);
+    assert.equal(wrapper.embedded?.length, 1);
+    assert.equal(wrapper.embedded![0].subject, 'Angebot');
+    assert.equal(wrapper.embedded![0].from[0].email, 'roth@roth-steuer.example');
+    assert.equal(wrapper.embedded![0].date, '2026-12-14T07:00:00.000Z');
+    assert.match(wrapper.embedded![0].html || '', /Das Angebot für Ihre Prüfung/);
+    assert.deepEqual(wrapper.embedded![0].attachments, ['Angebot.pdf']);
+    // Die Anlage selbst bleibt erhalten, damit sie sich speichern lässt.
+    assert.deepEqual(wrapper.attachments.map((a) => a.type), ['message/rfc822']);
+    await client.deleteFolder('Weitergeleitet');
+
     step('Gelesen und gekennzeichnet');
     await client.setFlags([text.id], { seen: true, flagged: true });
     list = await client.messages('INBOX', { position: 0, limit: 50 });

@@ -794,4 +794,8 @@ export const en: Record<string, string> = {
   'Wo finde ich die Adresse?': 'Where do I find the address?',
   'Änderungen im Kalender erscheinen in FreeLook nach einigen Minuten; manche Anbieter geben sie selbst erst nach Stunden heraus.': 'Changes in the calendar appear in FreeLook after a few minutes; some providers only publish them after hours themselves.',
   'Die Verbindung zu {host} wäre unverschlüsselt. FreeLook ruft Kalender nur über https ab.': 'The connection to {host} would be unencrypted. FreeLook only fetches calendars over https.',
+  'Angehängte Nachricht': 'Attached message',
+  'Der Text dieser Nachricht steckt in der Anlage „winmail.dat“. Dieses Format verschickt nur Outlook zusammen mit Exchange, und FreeLook kann es noch nicht lesen. Bitten Sie den Absender, Ihnen im Format HTML statt Rich-Text zu schreiben.': 'The text of this message is inside the attachment “winmail.dat”. Only Outlook together with Exchange sends this format, and FreeLook cannot read it yet. Ask the sender to write to you in HTML format instead of Rich Text.',
+  'Diese Nachricht enthält keinen Text, nur die Anlagen oben.': 'This message contains no text, only the attachments above.',
+  'Diese Nachricht enthält keinen Text.': 'This message contains no text.',
 };

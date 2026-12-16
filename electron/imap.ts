@@ -11,7 +11,7 @@ import { simpleParser, type AddressObject } from 'mailparser';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import type {
-  Address, Attachment, Draft, Folder, FolderRole, ListOptions, ListResult, MessageFull, MessageSummary, RawMessage, ServerEndpoint, SortOrder,
+  Address, Attachment, Draft, EmbeddedMessage, Folder, FolderRole, ListOptions, ListResult, MessageFull, MessageSummary, RawMessage, ServerEndpoint, SortOrder,
 } from '../src/backend/types';
 import { categoriesOf } from '../src/categories';
 import { compareMessages, parseSearch, type SearchQuery } from '../src/search';
@@ -485,6 +485,26 @@ export class ImapClient implements MailClient {
     const attachments: Attachment[] = files.map((f, index) => ({
       blobId: `${id}#${index}`, name: f.name, type: f.type, size: f.content.length, cid: f.cid, inline: f.inline,
     }));
+    // Als Anlage weitergeleitete Nachrichten: Ohne sie bliebe der Lesebereich bei manchem Weiterleiten aus Outlook leer.
+    const embedded: EmbeddedMessage[] = [];
+    for (const part of parsed.attachments) {
+      if (part.contentType !== 'message/rfc822' || part.content.length > 20_000_000 || embedded.length >= 10) continue;
+      try {
+        const inner = await simpleParser(part.content, { skipImageLinks: true, skipTextToHtml: true });
+        embedded.push({
+          subject: inner.subject || '',
+          from: parsedAddresses(inner.from),
+          to: parsedAddresses(inner.to),
+          cc: parsedAddresses(inner.cc),
+          date: inner.date ? inner.date.toISOString() : null,
+          html: inner.html || null,
+          text: inner.text || null,
+          attachments: inner.attachments.map((a) => a.filename || t('Anhang')),
+        });
+      } catch {
+        // Unlesbar: Sie bleibt eine gewöhnliche Anlage, die sich speichern lässt.
+      }
+    }
     const references = parsed.references ? (Array.isArray(parsed.references) ? parsed.references : [parsed.references]) : [];
     const base = summary(path, fetched, (parsed.text || '').replace(/\s+/g, ' ').trim().slice(0, 200));
     return {
@@ -499,6 +519,7 @@ export class ImapClient implements MailClient {
       attachments,
       messageId: parsed.messageId ? [bare(parsed.messageId)] : [],
       references: references.map(bare),
+      embedded,
     };
   }
 
