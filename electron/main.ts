@@ -1137,6 +1137,15 @@ ipcMain.handle('freelook:call', async (event, method: string, args: unknown[]) =
   }
 });
 
+// Der Lesebereich zeigt jede Nachricht in einem abgeschotteten Rahmen (sandbox,
+// keine Skripte, eigener Ursprung). Chromium lagert solche Rahmen zusätzlich in
+// einen eigenen Prozess aus. Auf manchen Grafikchips (gesehen mit AMD Radeon
+// 780M) wird dieser Prozess nie gezeichnet: Der Text ist geladen, die Fläche
+// bleibt weiß, mal gelegentlich, mal immer. Der Rahmen bleibt deshalb im
+// Prozess der Oberfläche; Sandbox, eigener Ursprung und Inhaltsrichtlinie
+// gelten unverändert.
+app.commandLine.appendSwitch('disable-features', 'IsolateSandboxedIframes');
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
